@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = "==3.14.10"
 dependencies = [
   "argon2-cffi==25.1.0",
-  "boto3==1.44.11",
+  "boto3==1.44.13",
   "cryptography==50.0.2",
   "django==5.2.19",
   "django-tasks==0.12.0",
@@ -16,14 +16,14 @@ dependencies = [
   "drf-spectacular==0.30.0",
   "gunicorn==27.0.1",
   "psycopg[binary]==3.3.9",
-  "redis==8.1.0",
+  "redis==8.2.0",
 ]
 
 [dependency-groups]
 dev = [
   "django-stubs==6.1.2",
   "djangorestframework-stubs==3.18.2",
-  "hypothesis==6.170.17",
+  "hypothesis==6.170.24",
   "import-linter==2.17",
   "mypy==2.4.1",
   "pip-audit==2.10.1",
