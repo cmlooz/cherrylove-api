@@ -118,9 +118,10 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-# DRF without django.contrib.auth until F2.1: no session auth, no AnonymousUser model import.
+# Partner views authenticate by default; public views opt out with `authentication_classes = ()`. Content
+# modules never import identity (DEC-061).
 REST_FRAMEWORK: dict[str, object] = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["cherrylove.identity.interfaces.http.authentication.PartnerJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

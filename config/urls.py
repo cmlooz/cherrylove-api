@@ -9,6 +9,7 @@ from cherrylove.shared.interfaces.http.health import healthz
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("api/v1/", include("cherrylove.identity.interfaces.http.urls")),
+    path("api/v1/", include("cherrylove.cards.interfaces.http.urls")),
 ]
 
 # Unknown URLs and unhandled errors answer as RFC 9457 problems too (ADR-010).

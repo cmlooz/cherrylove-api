@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from cherrylove.shared.application.change_recorder import ChangeRecorder
 from cherrylove.shared.domain.ids import CoupleId
 
 
@@ -16,6 +17,18 @@ class SyncStateProvisioner(Protocol):
 
 
 _provisioner: SyncStateProvisioner | None = None
+_change_recorder: ChangeRecorder | None = None
+
+
+def register_change_recorder(recorder: ChangeRecorder) -> None:
+    global _change_recorder  # noqa: PLW0603 - composition-root hook, set once at startup
+    _change_recorder = recorder
+
+
+def change_recorder() -> ChangeRecorder:
+    if _change_recorder is None:
+        raise RuntimeError("the sync app is not ready: no ChangeRecorder registered")
+    return _change_recorder
 
 
 def register_sync_state_provisioner(provisioner: SyncStateProvisioner) -> None:
