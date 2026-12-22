@@ -10,6 +10,7 @@ from cherrylove.audit.application.public import audit_log
 from cherrylove.cards.application.commands.delete_card import DeleteCard
 from cherrylove.cards.application.commands.publish_due_cards import PublishDueCards
 from cherrylove.cards.application.commands.upsert_card import UpsertCard
+from cherrylove.cards.application.queries.cards import CountPendingCards, GetCard, ListMyCards
 from cherrylove.cards.application.queries.today import GetTodayCards
 from cherrylove.cards.infrastructure.draw import Sha256CardDraw
 from cherrylove.cards.infrastructure.due_cards import DjangoDueCards
@@ -46,6 +47,18 @@ def today_cards() -> GetTodayCards:
         _cache(),
         audit_log(),
     )
+
+
+def my_cards() -> ListMyCards:
+    return ListMyCards(DjangoCardReader(_cipher()))
+
+
+def get_card() -> GetCard:
+    return GetCard(DjangoCardReader(_cipher()), audit_log())
+
+
+def pending_cards() -> CountPendingCards:
+    return CountPendingCards(DjangoCardReader(_cipher()))
 
 
 def upsert_card() -> UpsertCard:

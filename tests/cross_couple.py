@@ -44,7 +44,7 @@ def _card(couple: Any, author: Any) -> dict[str, str]:
 FACTORIES: dict[str, ResourceFactory] = {
     "cards_card": ResourceFactory(
         create=_card,
-        methods=("PUT", "DELETE"),
+        methods=("GET", "PUT", "DELETE"),
         bodies={"PUT": {"body": "not yours", "publish_at": "2027-01-01T12:00:00Z"}},
     ),
 }

@@ -60,6 +60,15 @@ class TodayCardsSerializer(serializers.Serializer[Any]):
     cards = CardSerializer(many=True)
 
 
+class CardPageSerializer(serializers.Serializer[Any]):
+    results = CardSerializer(many=True)
+    next_cursor = serializers.CharField(allow_null=True)
+
+
+class PendingCountSerializer(serializers.Serializer[Any]):
+    count = serializers.IntegerField(min_value=0)
+
+
 class CardSchema(OpenApiSerializerExtension):  # type: ignore[no-untyped-call]
     """The contract writes `Card` as `allOf` [sync fields, card fields]."""
 

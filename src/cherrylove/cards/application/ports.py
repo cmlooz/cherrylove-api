@@ -48,6 +48,21 @@ class CardReader(Protocol):
         """The published cards among `card_ids`, in that order, loaded in one batch."""
         ...
 
+    def get(self, couple_id: CoupleId, card_id: CardId) -> Card | None:
+        """The card in any state: the caller applies the visibility rule."""
+        ...
+
+    def list_by_author(
+        self, couple_id: CoupleId, author_id: UserId, after: tuple[datetime, CardId] | None, limit: int
+    ) -> list[Card]:
+        """Up to `limit` cards of the author that are not deleted, by `(publish_at, id)` descending (DEC-058),
+        starting after the `after` key."""
+        ...
+
+    def count_scheduled_by_others(self, couple_id: CoupleId, user_id: UserId) -> int:
+        """Cards not written by `user_id` that are neither published nor deleted."""
+        ...
+
 
 class CardDraw(Protocol):
     def position(self, couple_id: CoupleId, day: date, pool_size: int) -> int:
