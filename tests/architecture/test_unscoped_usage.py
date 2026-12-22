@@ -1,4 +1,6 @@
-"""`.unscoped` is used only in backoffice/infrastructure and migrations (ADR-005 §3, REQ-N-SEC-01)."""
+"""`.unscoped` is used only in backoffice/infrastructure, migrations and the due-cards query of the publish
+job (ADR-005 §3, REQ-N-SEC-01, DEC-053).
+"""
 
 from __future__ import annotations
 
@@ -8,7 +10,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-ALLOWED = ("src/cherrylove/backoffice/infrastructure/",)
+ALLOWED = (
+    "src/cherrylove/backoffice/infrastructure/",
+    "src/cherrylove/cards/infrastructure/due_cards.py",  # one file, not the folder (DEC-053)
+)
 
 
 def unscoped_uses(source: str) -> list[int]:
@@ -41,4 +46,6 @@ def test_the_check_bites(tmp_path: Path) -> None:
         target = tmp_path / "src" / "cherrylove" / folder
         target.mkdir(parents=True)
         (target / "repo.py").write_text("rows = Card.unscoped.all()\nunscoped = None\n", encoding="utf-8")
+    allowed = tmp_path / "src" / "cherrylove" / "cards" / "infrastructure" / "due_cards.py"
+    allowed.write_text("rows = Card.unscoped.all()\n", encoding="utf-8")
     assert _offenders(tmp_path) == ["src/cherrylove/cards/infrastructure/repo.py:1"]

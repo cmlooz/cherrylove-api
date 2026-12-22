@@ -38,6 +38,7 @@ class PostgresAuditLog:
 
     def _insert(self, event: AuditEvent) -> None:
         actor = event.actor
+        couple_id = actor.couple_id if actor else event.couple_id
         with connections[self._using].cursor() as cursor:
             cursor.execute(
                 INSERT,
@@ -47,7 +48,7 @@ class PostgresAuditLog:
                     current_request_id.get(),
                     event.resolved_actor_type,
                     actor.user_id.value if actor else None,
-                    actor.couple_id.value if actor else None,
+                    couple_id.value if couple_id else None,
                     event.action,
                     event.outcome,
                     event.entity_type,
