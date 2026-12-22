@@ -55,6 +55,11 @@ class CardSerializer(CardFieldsSerializer, SyncFieldsSerializer):
     pass
 
 
+class TodayCardsSerializer(serializers.Serializer[Any]):
+    mode = serializers.ChoiceField(choices=["today", "random_past"])
+    cards = CardSerializer(many=True)
+
+
 class CardSchema(OpenApiSerializerExtension):  # type: ignore[no-untyped-call]
     """The contract writes `Card` as `allOf` [sync fields, card fields]."""
 
