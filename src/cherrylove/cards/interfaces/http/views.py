@@ -1,6 +1,6 @@
-"""One card by its ID (REQ-F-CARD-05/07): one use case per method (ADR-010).
+"""Cards endpoints (REQ-F-CARD-01..07): one use case per method (ADR-010).
 
-Authentication is the project default, so cards never imports identity (DEC-061).
+Authentication is the project default, so views never import identity (DEC-061).
 """
 
 from __future__ import annotations
@@ -14,9 +14,22 @@ from rest_framework.views import APIView
 
 from cherrylove.cards import wiring
 from cherrylove.cards.application.commands.upsert_card import UpsertCardCommand
-from cherrylove.cards.interfaces.http.serializers import CardInputSerializer, CardSerializer
+from cherrylove.cards.interfaces.http.serializers import CardInputSerializer, CardSerializer, TodayCardsSerializer
 from cherrylove.shared.interfaces.http.actor import IsCouplePartner, actor_of
 from cherrylove.shared.interfaces.http.contract import error_headers, error_responses
+
+
+class TodayCardsView(APIView):
+    permission_classes = (IsCouplePartner,)
+
+    @extend_schema(
+        operation_id="cards_list_today",
+        tags=["cards"],
+        parameters=error_headers("cards_list_today"),
+        responses={200: TodayCardsSerializer, **error_responses("cards_list_today")},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(TodayCardsSerializer(wiring.today_cards().execute(actor_of(request))).data)
 
 
 class CardView(APIView):

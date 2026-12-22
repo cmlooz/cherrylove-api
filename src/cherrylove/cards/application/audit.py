@@ -61,6 +61,11 @@ def card_published(card: Card, actor: Actor | None = None) -> AuditEvent:
     )
 
 
+def card_viewed(actor: Actor, card: Card) -> AuditEvent:
+    """One `card.viewed` per card shown to a partner, without content (DEC-054, ADR-008 §3)."""
+    return AuditEvent(action="card.viewed", actor=actor, entity_type="card", entity_id=card.id.value)
+
+
 @dataclasses.dataclass(slots=True)
 class Attempt:
     action: str

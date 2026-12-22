@@ -3,7 +3,6 @@ audit_record_views
 cards_get_card
 cards_get_pending_count
 cards_list_mine
-cards_list_today
 diary_delete_note
 diary_get_note
 diary_list_notes

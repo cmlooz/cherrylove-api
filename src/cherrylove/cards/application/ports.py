@@ -4,7 +4,8 @@ couples, and it returns IDs alone (DEC-053).
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 from typing import Protocol
 
 from cherrylove.cards.domain.card import Card, CardId
@@ -26,6 +27,31 @@ class CardRepository(Protocol):
 
     def save(self, card: Card) -> Card:
         """Write the card with version + 1 and return it so; at most once per transaction."""
+        ...
+
+
+class CardReader(Protocol):
+    """Read side (CQRS-lite). "Published" means published and not deleted, by either partner; the order is
+    `published_at`, then `id`, oldest first (DEC-058)."""
+
+    def ids_published_between(self, couple_id: CoupleId, start: datetime, end: datetime) -> list[CardId]:
+        """Published in `[start, end)`."""
+        ...
+
+    def count_published_before(self, couple_id: CoupleId, before: datetime) -> int: ...
+
+    def id_published_before(self, couple_id: CoupleId, before: datetime, position: int) -> CardId | None:
+        """The ID at `position` (from 0) among the cards published before `before`."""
+        ...
+
+    def get_published(self, couple_id: CoupleId, card_ids: Sequence[CardId]) -> list[Card]:
+        """The published cards among `card_ids`, in that order, loaded in one batch."""
+        ...
+
+
+class CardDraw(Protocol):
+    def position(self, couple_id: CoupleId, day: date, pool_size: int) -> int:
+        """A position in `range(pool_size)`, the same for a couple and date on every process (ADR-014 §4)."""
         ...
 
 

@@ -16,8 +16,25 @@ class SyncStateProvisioner(Protocol):
     def provision(self, couple_id: CoupleId) -> None: ...
 
 
+class SyncStateReader(Protocol):
+    def last_seq(self, couple_id: CoupleId) -> int: ...
+
+
 _provisioner: SyncStateProvisioner | None = None
 _change_recorder: ChangeRecorder | None = None
+_state_reader: SyncStateReader | None = None
+
+
+def register_sync_state_reader(reader: SyncStateReader) -> None:
+    global _state_reader  # noqa: PLW0603 - composition-root hook, set once at startup
+    _state_reader = reader
+
+
+def last_seq(couple_id: CoupleId) -> int:
+    """The couple's current sync seq: any change bumps it, so cache keys embed it (ADR-011 §1)."""
+    if _state_reader is None:
+        raise RuntimeError("the sync app is not ready: no SyncStateReader registered")
+    return _state_reader.last_seq(couple_id)
 
 
 def register_change_recorder(recorder: ChangeRecorder) -> None:

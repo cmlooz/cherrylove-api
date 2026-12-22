@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 from cherrylove.identity.application.queries.profile import CoupleRow, MeView, PersonSummary
 from cherrylove.identity.infrastructure.orm import Couple, CoupleMembership, User
 from cherrylove.shared.domain.errors import NotFound
@@ -29,6 +31,14 @@ def _members(couple_id: CoupleId) -> list[User]:
 
 def _summary(user: User) -> PersonSummary:
     return PersonSummary(user.id, user.name, user.avatar_media_id)
+
+
+class DjangoCoupleTimezoneReader:
+    def timezone(self, couple_id: CoupleId) -> ZoneInfo:
+        name = Couple.objects.filter(id=couple_id.value).values_list("timezone", flat=True).first()
+        if name is None:
+            raise NotFound("no such couple")
+        return ZoneInfo(name)
 
 
 class DjangoProfileQuery:
