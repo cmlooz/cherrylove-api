@@ -8,11 +8,13 @@ architecture test, so no endpoint can skip the check. Each content module adds i
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from django.urls import URLPattern, URLResolver, get_resolver
+
+from tests.integration.cards.factories import make_card
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,13 +27,27 @@ class Route:
 
 @dataclass(frozen=True, slots=True)
 class ResourceFactory:
-    """`create(couple, author)` stores a resource of `couple` and returns the URL kwargs addressing it."""
+    """`create(couple, author)` stores a resource of `couple` and returns the URL kwargs addressing it.
+
+    `bodies` gives a method a valid body, so the request reaches the lookup instead of failing validation.
+    """
 
     create: Callable[[Any, Any], dict[str, str]]
     methods: tuple[str, ...]
+    bodies: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
 
 
-FACTORIES: dict[str, ResourceFactory] = {}
+def _card(couple: Any, author: Any) -> dict[str, str]:
+    return {"card_id": str(make_card(couple, author).id)}
+
+
+FACTORIES: dict[str, ResourceFactory] = {
+    "cards_card": ResourceFactory(
+        create=_card,
+        methods=("PUT", "DELETE"),
+        bodies={"PUT": {"body": "not yours", "publish_at": "2027-01-01T12:00:00Z"}},
+    ),
+}
 
 PUBLIC_ROUTES: dict[str, str] = {
     "identity_get_invite": "anonymous; addressed by a secret invite token, not by a couple-owned ID (ADR-004 §5)",
