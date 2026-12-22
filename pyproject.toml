@@ -8,7 +8,7 @@ dependencies = [
   "argon2-cffi==25.1.0",
   "boto3==1.44.11",
   "cryptography==50.0.2",
-  "django==5.2.19",
+  "django==5.2.20",
   "django-tasks==0.12.0",
   "django-tasks-db[compat]==0.13.0",
   "djangorestframework==3.18.3",

@@ -13,7 +13,7 @@ Only `approved` documents in `../cherryLove-docs` may drive code here.
 - Audit, sync change recording and job enqueueing happen inside the use-case transaction (ADR-001 §4, ADR-006, ADR-013).
 - No `try/except` in views or use cases; typed domain errors mapped to RFC 9457 by one handler (ADR-010).
 - The contract in `contract/openapi.v1.yaml` is approved by Camilo; drf-spectacular output must match it (ADR-003).
-- Python 3.14.10, Django 5.2.19 LTS, PostgreSQL 18; exact pins per ADR-016, managed with uv.
+- Python 3.14.10, Django 5.2.20 LTS, PostgreSQL 18; exact pins per ADR-016, managed with uv.
 
 ## Always
 
