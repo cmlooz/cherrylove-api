@@ -1,8 +1,5 @@
 # Approved operations not implemented yet (DEC-048). This list may only shrink; it is empty after F9.
 audit_record_views
-cards_get_card
-cards_get_pending_count
-cards_list_mine
 diary_delete_note
 diary_get_note
 diary_list_notes

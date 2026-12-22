@@ -64,6 +64,34 @@ class InMemoryCardReader:
         found = {card.id: card for _, card in self._published(couple_id)}
         return [found[card_id] for card_id in card_ids if card_id in found]
 
+    def get(self, couple_id: CoupleId, card_id: CardId) -> Card | None:
+        return self.cards.get_by_id_for_update(couple_id, card_id)
+
+    def list_by_author(
+        self, couple_id: CoupleId, author_id: UserId, after: tuple[datetime, CardId] | None, limit: int
+    ) -> list[Card]:
+        own = sorted(
+            (
+                card
+                for card in self.cards.rows.values()
+                if card.couple_id == couple_id and card.author_id == author_id and card.deleted_at is None
+            ),
+            key=lambda card: (card.publish_at, card.id.value),
+            reverse=True,
+        )
+        if after is not None:
+            own = [card for card in own if (card.publish_at, card.id.value) < (after[0], after[1].value)]
+        return own[:limit]
+
+    def count_scheduled_by_others(self, couple_id: CoupleId, user_id: UserId) -> int:
+        return sum(
+            card.couple_id == couple_id
+            and card.author_id != user_id
+            and card.published_at is None
+            and card.deleted_at is None
+            for card in self.cards.rows.values()
+        )
+
 
 @dataclass
 class InMemoryDueCards:
