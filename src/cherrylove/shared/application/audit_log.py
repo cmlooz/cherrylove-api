@@ -17,6 +17,7 @@ from datetime import date, datetime
 from typing import Literal, Protocol
 
 from cherrylove.shared.domain.actor import Actor
+from cherrylove.shared.domain.ids import CoupleId
 
 type ActorType = Literal["partner", "staff", "system", "anonymous"]
 type Outcome = Literal["success", "rejected", "failed"]
@@ -95,6 +96,8 @@ class AuditEvent:
     outcome: Outcome = "success"
     actor: Actor | None = None
     actor_type: ActorType | None = None
+    # Used only when there is no actor (ADR-008 §2); with an actor, its couple is stored.
+    couple_id: CoupleId | None = None
     entity_type: str | None = None
     entity_id: uuid.UUID | None = None
     changes: Mapping[str, object] = field(default_factory=dict)

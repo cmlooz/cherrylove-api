@@ -13,8 +13,11 @@ from django.db import connections
 from cherrylove.audit.infrastructure.postgres_audit_log import PostgresAuditLog, RejectedOutsideRollbackError
 from cherrylove.shared.application.audit_log import AuditEvent
 from cherrylove.shared.application.request_context import current_request_id
+from cherrylove.shared.domain.actor import Membership
+from cherrylove.shared.domain.ids import CoupleId, UserId
 from cherrylove.shared.infrastructure.clock import SystemClock, Uuid7Generator
 from cherrylove.shared.infrastructure.django_unit_of_work import DjangoUnitOfWork
+from tests.fakes.actor import InMemoryActorResolver
 
 pytestmark = pytest.mark.integration
 DBS = ["default", "maintenance"]
@@ -98,3 +101,17 @@ def test_rejected_write_inside_an_open_transaction_is_refused() -> None:
     audit = PostgresAuditLog(SystemClock(), Uuid7Generator())
     with pytest.raises(RejectedOutsideRollbackError), DjangoUnitOfWork().atomic():
         audit.record_rejected(AuditEvent(action="probe.created", outcome="rejected", actor_type="system"))
+
+
+@pytest.mark.req("REQ-F-LOG-01")
+@pytest.mark.django_db(transaction=True)
+def test_the_actor_couple_wins_and_the_event_couple_serves_events_without_actor() -> None:
+    audit, ids = PostgresAuditLog(SystemClock(), Uuid7Generator()), Uuid7Generator()
+    user, couple, other = UserId(ids.new()), CoupleId(ids.new()), CoupleId(ids.new())
+    actor = InMemoryActorResolver(Membership(user, couple, "es")).resolve(user)
+    by_actor, by_system = ids.new(), ids.new()
+    audit.record(AuditEvent(action="probe.created", actor=actor, couple_id=other, entity_id=by_actor))
+    audit.record(AuditEvent(action="probe.created", actor_type="system", couple_id=other, entity_id=by_system))
+    sql = "SELECT couple_id FROM audit_event WHERE entity_id = %s"
+    assert _rows(sql, [by_actor]) == [(couple.value,)]
+    assert _rows(sql, [by_system]) == [(other.value,)]

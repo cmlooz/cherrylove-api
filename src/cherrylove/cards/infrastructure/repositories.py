@@ -27,6 +27,10 @@ class DjangoCardRepository:
         row = CardRow.objects.for_couple(couple_id).select_for_update().filter(visible, id=card_id.value).first()
         return None if row is None else to_domain(row, self._cipher)
 
+    def get_by_id_for_update(self, couple_id: CoupleId, card_id: CardId) -> Card | None:
+        row = CardRow.objects.for_couple(couple_id).select_for_update().filter(id=card_id.value).first()
+        return None if row is None else to_domain(row, self._cipher)
+
     def add(self, card: Card) -> bool:
         row = self._row(card)
         try:

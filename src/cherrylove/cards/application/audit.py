@@ -54,6 +54,7 @@ def card_published(card: Card, actor: Actor | None = None) -> AuditEvent:
         action="card.published",
         actor=actor,
         actor_type="system" if actor is None else None,
+        couple_id=card.couple_id,
         entity_type="card",
         entity_id=card.id.value,
         changes={"published_at": {"from": None, "to": published_at}},
