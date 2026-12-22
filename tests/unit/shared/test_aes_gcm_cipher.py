@@ -121,18 +121,70 @@ def test_new_key_id_writes_new_values_and_old_ones_stay_readable() -> None:
     assert cipher.decrypt(COUPLE, CARD, new_blob) == "new"
 
 
-@pytest.mark.req("REQ-N-SEC-05")
-def test_unwrapped_deks_are_cached_for_five_minutes_then_refetched() -> None:
+@pytest.mark.req("REQ-N-PERF-02")
+def test_many_decrypts_read_the_store_once() -> None:
+    """ADR-009 §1: decrypted DEKs are cached in process memory."""
+    writer, store, kek, clock = _setup()
+    blobs = [writer.encrypt(COUPLE, CARD, str(number)) for number in range(50)]
+    reader = AesGcmCipher(store, kek, clock)
+    store.reads = 0
+    assert [reader.decrypt(COUPLE, CARD, blob) for blob in blobs] == [str(number) for number in range(50)]
+    assert store.reads == 1
+
+
+@pytest.mark.req("REQ-N-PERF-02")
+def test_cached_dek_is_read_again_after_five_minutes() -> None:
+    """ADR-009 §1: the cache lasts 5 minutes; a hit does not extend it."""
     cipher, store, _, clock = _setup()
     blob = cipher.encrypt(COUPLE, CARD, "x")
-    reads_after_first = store.reads
-    cipher.decrypt(COUPLE, CARD, blob)
+    store.reads = 0
     clock.advance(timedelta(minutes=4))
     cipher.decrypt(COUPLE, CARD, blob)
-    assert store.reads == reads_after_first + 2, "the store is read, but the KEK unwrap is cached"
-    cipher.forget(COUPLE)
-    clock.advance(timedelta(minutes=6))
+    assert store.reads == 0
+    clock.advance(timedelta(minutes=1))
     assert cipher.decrypt(COUPLE, CARD, blob) == "x"
+    assert store.reads == 1
+
+
+@pytest.mark.req("REQ-N-PERF-02")
+def test_forget_makes_the_next_decrypt_read_the_store() -> None:
+    """ADR-009 §1, §5: a forgotten key is read again, and a purged one no longer decrypts."""
+    cipher, store, _, _ = _setup()
+    blob = cipher.encrypt(COUPLE, CARD, "x")
+    store.reads = 0
+    cipher.forget(COUPLE)
+    assert cipher.decrypt(COUPLE, CARD, blob) == "x"
+    assert store.reads == 1
+    cipher.forget(COUPLE)
+    store.keys.clear()
+    with pytest.raises(DecryptionError):
+        cipher.decrypt(COUPLE, CARD, blob)
+
+
+@pytest.mark.req("REQ-N-PERF-02")
+def test_a_missing_key_is_not_cached() -> None:
+    """ADR-009 §1: only found keys are cached."""
+    writer, store, kek, clock = _setup()
+    blob = writer.encrypt(COUPLE, CARD, "x")
+    wrapped = store.keys.pop((COUPLE, 1))
+    reader = AesGcmCipher(store, kek, clock)
+    with pytest.raises(DecryptionError):
+        reader.decrypt(COUPLE, CARD, blob)
+    store.save(COUPLE, wrapped)
+    assert reader.decrypt(COUPLE, CARD, blob) == "x"
+
+
+@pytest.mark.req("REQ-N-PERF-02")
+def test_couples_do_not_share_a_cached_key() -> None:
+    """ADR-009 §1: one DEK per couple, even with the same key_id."""
+    writer, store, kek, clock = _setup(COUPLE, OTHER_COUPLE)
+    mine = writer.encrypt(COUPLE, CARD, "mine")
+    theirs = writer.encrypt(OTHER_COUPLE, CARD, "theirs")
+    reader = AesGcmCipher(store, kek, clock)
+    store.reads = 0
+    assert reader.decrypt(COUPLE, CARD, mine) == "mine"
+    assert reader.decrypt(OTHER_COUPLE, CARD, theirs) == "theirs"
+    assert store.reads == 2
 
 
 @pytest.mark.req("REQ-N-SEC-05")
