@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "cherrylove.audit.apps.AuditConfig",
     "cherrylove.identity.apps.IdentityConfig",
     "cherrylove.sync.apps.SyncConfig",
+    "cherrylove.cards.apps.CardsConfig",
 ]
 
 # Custom user from the first identity migration (ADR-004 §4, DATA-001 §3); Argon2 first (argon2-cffi).
@@ -72,6 +73,7 @@ MIGRATION_MODULES = {
     "audit": "cherrylove.audit.infrastructure.migrations",
     "identity": "cherrylove.identity.infrastructure.migrations",
     "sync": "cherrylove.sync.infrastructure.migrations",
+    "cards": "cherrylove.cards.infrastructure.migrations",
 }
 
 MIDDLEWARE = [
