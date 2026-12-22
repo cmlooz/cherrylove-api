@@ -91,10 +91,12 @@ class AesGcmCipher:
             raise DecryptionError("unknown format version")
         nonce = blob[HEADER.size : HEADER.size + NONCE_BYTES]
         sealed = blob[HEADER.size + NONCE_BYTES :]
-        dek = self._store.get(couple_id, key_id)
-        if dek is None:
-            raise DecryptionError("cannot decrypt value")
-        aead = self._aead(couple_id, dek)
+        aead = self._cached((couple_id, key_id))
+        if aead is None:
+            dek = self._store.get(couple_id, key_id)
+            if dek is None:
+                raise DecryptionError("cannot decrypt value")
+            aead = self._aead(couple_id, dek)
         try:
             return aead.decrypt(nonce, sealed, _value_aad(couple_id, where)).decode()
         except InvalidTag:
@@ -102,17 +104,22 @@ class AesGcmCipher:
 
     def _aead(self, couple_id: CoupleId, dek: WrappedDek) -> AESGCM:
         cache_key = (couple_id, dek.key_id)
-        now = self._clock.now()
-        cached = self._cache.get(cache_key)
-        if cached is not None and now - cached[0] < DEK_CACHE_TTL:
-            self._cache.move_to_end(cache_key)
-            return cached[1]
+        cached = self._cached(cache_key)
+        if cached is not None:
+            return cached
         aead = AESGCM(self._kek.unwrap(couple_id, dek))
-        self._cache[cache_key] = (now, aead)
+        self._cache[cache_key] = (self._clock.now(), aead)
         self._cache.move_to_end(cache_key)
         while len(self._cache) > DEK_CACHE_SIZE:
             self._cache.popitem(last=False)
         return aead
+
+    def _cached(self, cache_key: tuple[CoupleId, int]) -> AESGCM | None:
+        cached = self._cache.get(cache_key)
+        if cached is None or self._clock.now() - cached[0] >= DEK_CACHE_TTL:
+            return None
+        self._cache.move_to_end(cache_key)
+        return cached[1]
 
     def forget(self, couple_id: CoupleId) -> None:
         """Drop cached keys of a couple (purge, ADR-009 §5)."""
