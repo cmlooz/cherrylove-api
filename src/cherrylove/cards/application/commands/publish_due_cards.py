@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from cherrylove.cards.application.audit import card_published
+from cherrylove.cards.application.audit import card_publish_failed, card_published
 from cherrylove.cards.application.ports import CardRepository, DueCardsQuery
 from cherrylove.cards.domain.card import CardId
 from cherrylove.shared.application.audit_log import AuditLog
@@ -49,7 +49,7 @@ class PublishDueCards:
 
     def _publish_isolated(self, couple_id: CoupleId, card_id: CardId) -> bool | None:
         """None when the card failed."""
-        # The one allowed catch in a use case: one broken card must not hold back every other couple's.
+        # DEC-062: isolate one item of a batch job, so one broken card does not hold back every other couple's.
         try:
             return self._publish(couple_id, card_id)
         except Exception as error:
@@ -58,7 +58,20 @@ class PublishDueCards:
                 "card publish failed",
                 extra={"card_id": str(card_id), "couple_id": str(couple_id), "error": type(error).__name__},
             )
+            self._audit_failure(couple_id, card_id, type(error).__name__)
             return None
+
+    def _audit_failure(self, couple_id: CoupleId, card_id: CardId, error_type: str) -> None:
+        """Its own transaction, after the card's rollback (ADR-008 §3)."""
+        # DEC-062: audit a failed attempt after the rollback; a failing insert must not stop the batch.
+        try:
+            with self.uow.atomic():
+                self.audit.record(card_publish_failed(couple_id, card_id.value, error_type))
+        except Exception as error:
+            logger.error(
+                "card publish failure not audited",
+                extra={"card_id": str(card_id), "couple_id": str(couple_id), "error": type(error).__name__},
+            )
 
     def _publish(self, couple_id: CoupleId, card_id: CardId) -> bool:
         """False when the card is gone or no longer due since it was listed."""

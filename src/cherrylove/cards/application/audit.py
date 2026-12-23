@@ -12,6 +12,7 @@ from cherrylove.cards.domain.errors import CardAlreadyPublished
 from cherrylove.shared.application.audit_log import AuditEvent, AuditLog, classify, diff
 from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.errors import EntityDeleted, NotAuthor, NotFound
+from cherrylove.shared.domain.ids import CoupleId
 
 CARD_FIELDS = classify(
     "card",
@@ -58,6 +59,19 @@ def card_published(card: Card, actor: Actor | None = None) -> AuditEvent:
         entity_type="card",
         entity_id=card.id.value,
         changes={"published_at": {"from": None, "to": published_at}},
+    )
+
+
+def card_publish_failed(couple_id: CoupleId, card_id: uuid.UUID, error_type: str) -> AuditEvent:
+    """The publish job could not publish this card. The error type only: a message can carry row values."""
+    return AuditEvent(
+        action="card.published",
+        outcome="failed",
+        actor_type="system",
+        couple_id=couple_id,
+        entity_type="card",
+        entity_id=card_id,
+        changes={"reason": {"from": None, "to": error_type}},
     )
 
 

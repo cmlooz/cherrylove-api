@@ -99,4 +99,9 @@ def test_a_failing_card_makes_the_command_fail_after_publishing_the_rest() -> No
     assert out.getvalue() == "published: 1\n"
     assert _row(couple, broken.id).published_at is None
     assert _row(other, fine.id).published_at is not None
-    assert _audited(broken.id) == []
+    assert _audited(broken.id) == [("card.published", "system", None, couple.id)]
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT outcome, changes->'reason'->>'to' FROM audit_event WHERE entity_id = %s", [broken.id.value]
+        )
+        assert cursor.fetchall() == [("failed", "DecryptionError")]
