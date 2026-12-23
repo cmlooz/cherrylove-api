@@ -11,10 +11,12 @@ from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from cherrylove.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from cherrylove.cards.domain.card import CardId
 from cherrylove.cards.infrastructure.due_cards import DjangoDueCards
 from cherrylove.cards.infrastructure.orm import Card as CardRow
 from cherrylove.identity.infrastructure.orm import Couple, User
+from cherrylove.shared.application.audit_log import AuditEvent
 from cherrylove.shared.domain.ids import CoupleId
 from cherrylove.shared.infrastructure.clock import SystemClock
 from cherrylove.sync.application.public import provision_sync_state
@@ -105,3 +107,26 @@ def test_a_failing_card_makes_the_command_fail_after_publishing_the_rest() -> No
             "SELECT outcome, changes->'reason'->>'to' FROM audit_event WHERE entity_id = %s", [broken.id.value]
         )
         assert cursor.fetchall() == [("failed", "DecryptionError")]
+
+
+@pytest.mark.req("REQ-F-CARD-06")
+@pytest.mark.django_db(transaction=True)
+def test_a_card_is_not_published_when_the_audit_write_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    couple, author = _couple()
+    card = make_card(couple, author, publish_at=PAST)
+
+    def broken(self: PostgresAuditLog, event: AuditEvent) -> None:
+        raise RuntimeError("audit is down")
+
+    monkeypatch.setattr(PostgresAuditLog, "record", broken)
+    out = StringIO()
+
+    with pytest.raises(CommandError, match=str(card.id)):
+        call_command("publish_due_cards", stdout=out)
+
+    assert out.getvalue() == "published: 0\n"
+    row = _row(couple, card.id)
+    assert (row.published_at, row.version) == (None, 1)
+    assert not SyncEntityIndex.objects.filter(entity_id=card.id.value).exists()
+    assert SyncState.objects.get(couple_id=couple.id).last_seq == 0
+    assert _audited(card.id) == []
