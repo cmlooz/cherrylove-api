@@ -10,21 +10,25 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from django.db import connections
+from django_tasks_db.models import DBTaskResult
 
+from cherrylove.shared.application.job_queue import QueueName
 from cherrylove.shared.infrastructure.django_job_queue import DjangoJobQueue
 from cherrylove.shared.infrastructure.orm import JobExecution
 
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFER = timedelta(seconds=5)
+# `--batch` drains the whole queue, and transaction tests leave their jobs in `default`: use the other one.
+QUEUE: QueueName = "media"
+# Far ahead on purpose: a slow worker start must never reach it.
+DEFER = timedelta(hours=1)
 
 
 def _run_worker_batch() -> None:
@@ -34,7 +38,7 @@ def _run_worker_batch() -> None:
         "DB_NAME": str(connections["default"].settings_dict["NAME"]),
     }
     subprocess.run(
-        [sys.executable, "manage.py", "db_worker", "--batch", "--no-startup-delay", "--queue-name", "default"],
+        [sys.executable, "manage.py", "db_worker", "--batch", "--no-startup-delay", "--queue-name", QUEUE],
         cwd=ROOT,
         env=env,
         check=True,
@@ -47,19 +51,23 @@ def _succeeded(key: str) -> bool:
     return JobExecution.objects.filter(idempotency_key=key, status="succeeded").exists()
 
 
+def _make_due(key: str) -> None:
+    due = datetime.now(tz=UTC) - timedelta(seconds=1)
+    assert DBTaskResult.objects.filter(args_kwargs__args__2=key).update(run_after=due) == 1
+
+
 @pytest.mark.req("REQ-N-ARC-01")
 @pytest.mark.django_db(transaction=True)
 def test_a_deferred_job_waits_for_run_after_then_runs() -> None:
     queue = DjangoJobQueue()
     now_key, later_key = f"test:now:{uuid.uuid4().hex}", f"test:later:{uuid.uuid4().hex}"
-    run_after = datetime.now(tz=UTC) + DEFER
-    queue.enqueue("test.probe.noop", {}, idempotency_key=now_key)
-    queue.enqueue("test.probe.noop", {}, idempotency_key=later_key, run_after=run_after)
+    queue.enqueue("test.probe.noop", {}, idempotency_key=now_key, queue=QUEUE)
+    queue.enqueue("test.probe.noop", {}, idempotency_key=later_key, queue=QUEUE, run_after=datetime.now(tz=UTC) + DEFER)
 
     _run_worker_batch()
     assert _succeeded(now_key), "control: an immediate job runs in the first batch"
     assert not _succeeded(later_key), "a job with run_after in the future must not be picked yet"
 
-    time.sleep(max(0.0, (run_after - datetime.now(tz=UTC)).total_seconds()) + 0.5)
+    _make_due(later_key)
     _run_worker_batch()
     assert _succeeded(later_key)
