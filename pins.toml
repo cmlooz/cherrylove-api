@@ -24,7 +24,7 @@ gunicorn = "27.0.1"          # not in ADR-016: WSGI server for the images (Camil
 
 [dev]
 mypy = "2.4.1"
-django-stubs = "6.1.2"
+django-stubs = "6.1.3"       # ADR-016 6.1.2, patch bump (F4 re-check)
 djangorestframework-stubs = "3.18.2"
 ruff = "0.17.6"             # ADR-016 0.17.4, patch bump (IMPL-API-001 §1)
 import-linter = "2.17"
