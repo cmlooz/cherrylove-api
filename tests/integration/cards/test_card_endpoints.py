@@ -60,6 +60,18 @@ def _audited(card_id: uuid.UUID) -> list[tuple[str, str]]:
         return [(action, outcome) for action, outcome in cursor.fetchall()]
 
 
+def _break_audit(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(self: PostgresAuditLog, event: AuditEvent) -> None:
+        raise RuntimeError("audit is down")
+
+    monkeypatch.setattr(PostgresAuditLog, "record", broken)
+
+
+def _stored(couple: Couple, card_id: uuid.UUID) -> dict[str, Any]:
+    rows = CardRow.objects.for_couple(CoupleId(couple.id))
+    return dict(rows.values("body_enc", "publish_at", "version", "deleted_at").get(id=card_id))
+
+
 @pytest.mark.req("REQ-F-CARD-05")
 @pytest.mark.django_db(transaction=True)
 def test_create_edit_and_delete(client: Client) -> None:
@@ -177,15 +189,46 @@ def test_nothing_is_written_when_the_audit_write_fails(client: Client, monkeypat
     couple, author, _ = _couple()
     card_id = uuid.uuid7()
 
-    def broken(self: PostgresAuditLog, event: AuditEvent) -> None:
-        raise RuntimeError("audit is down")
-
-    monkeypatch.setattr(PostgresAuditLog, "record", broken)
+    _break_audit(monkeypatch)
     assert _put(client, author, card_id).status_code == 500
     assert not CardRow.objects.for_couple(CoupleId(couple.id)).filter(id=card_id).exists()
     assert not SyncEntityIndex.objects.filter(entity_id=card_id).exists()
     assert SyncState.objects.get(couple_id=couple.id).last_seq == 0
     assert _audited(card_id) == []
+
+
+@pytest.mark.req("REQ-F-SYNC-05")
+@pytest.mark.django_db(transaction=True)
+def test_an_edit_is_not_written_when_the_audit_write_fails(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    couple, author, _ = _couple()
+    card_id = uuid.uuid7()
+    assert _put(client, author, card_id).status_code == 201
+    before = _stored(couple, card_id)
+
+    _break_audit(monkeypatch)
+    response = _put(client, author, card_id, body="changed", publish_at="2101-01-01T12:00:00Z")
+
+    assert response.status_code == 500
+    assert _stored(couple, card_id) == before
+    assert SyncState.objects.get(couple_id=couple.id).last_seq == 1
+    assert _audited(card_id) == [("card.created", "success")]
+
+
+@pytest.mark.req("REQ-F-SYNC-05")
+@pytest.mark.django_db(transaction=True)
+def test_a_delete_is_not_written_when_the_audit_write_fails(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    couple, author, _ = _couple()
+    card_id = uuid.uuid7()
+    assert _put(client, author, card_id).status_code == 201
+    before = _stored(couple, card_id)
+    assert before["deleted_at"] is None
+
+    _break_audit(monkeypatch)
+
+    assert _delete(client, author, card_id).status_code == 500
+    assert _stored(couple, card_id) == before
+    assert SyncState.objects.get(couple_id=couple.id).last_seq == 1
+    assert _audited(card_id) == [("card.created", "success")]
 
 
 @pytest.mark.req("REQ-F-SYNC-03")
