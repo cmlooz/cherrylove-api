@@ -7,6 +7,11 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Protocol
 
+from cherrylove.media.domain.asset import MediaAsset
+from cherrylove.media.domain.keys import MediaId
+from cherrylove.media.domain.quota import StorageQuota
+from cherrylove.shared.domain.ids import CoupleId
+
 
 @dataclass(frozen=True)
 class PresignedPost:
@@ -33,4 +38,30 @@ class ObjectStorage(Protocol):
     def delete_prefix(self, prefix: str) -> None:
         """Delete every object under `prefix`; safe to repeat. Raise `ValueError`, before touching storage,
         for a prefix that does not identify one asset."""
+        ...
+
+
+class MediaAssetRepository(Protocol):
+    """Couple-scoped (ADR-005 §3). Lock order everywhere: asset, then storage."""
+
+    def add(self, asset: MediaAsset) -> bool:
+        """Insert the asset; False, with nothing written, when its ID is already taken (by any couple)."""
+        ...
+
+    def get_for_update(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None:
+        """Lock and return the asset in any status."""
+        ...
+
+    def save(self, asset: MediaAsset) -> None: ...
+
+    def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None: ...
+
+
+class MediaStorageRepository(Protocol):
+    def get_for_update(self, couple_id: CoupleId) -> StorageQuota:
+        """Lock and return the couple's quota, creating its row on first use (ADR-007 §4)."""
+        ...
+
+    def save(self, quota: StorageQuota) -> None:
+        """Write the counters; the limit override is never written from here."""
         ...
