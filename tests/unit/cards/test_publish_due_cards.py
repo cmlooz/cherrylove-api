@@ -10,6 +10,7 @@ import pytest
 
 from cherrylove.cards.application.commands.publish_due_cards import PublishDueCards, PublishedDueCards
 from cherrylove.cards.domain.card import Card, CardId
+from cherrylove.shared.application.audit_log import AuditEvent
 from cherrylove.shared.domain.ids import CoupleId, UserId
 from tests.fakes.audit_log import InMemoryAuditLog
 from tests.fakes.cards import InMemoryCardRepository, InMemoryDueCards
@@ -120,9 +121,42 @@ def test_one_failure_does_not_block_the_others_and_is_logged_without_text(caplog
 
     assert result == PublishedDueCards(1, (broken.id,))
     assert world.cards.rows[fine.id].published_at == DEFAULT_NOW
-    assert (world.uow.commits, world.uow.rollbacks) == (1, 1)
+    assert (world.uow.commits, world.uow.rollbacks) == (2, 1)
     [record] = caplog.records
     logged = vars(record)
     assert (logged["card_id"], logged["couple_id"], logged["error"]) == (str(broken.id), str(COUPLE), "RuntimeError")
+    assert record.exc_info is None
+    assert BODY not in repr(logged)
+    [event] = [event for event in world.audit.events if event.outcome == "failed"]
+    assert (event.action, event.actor, event.resolved_actor_type) == ("card.published", None, "system")
+    assert (event.couple_id, event.entity_id) == (COUPLE, broken.id.value)
+    assert event.changes == {"reason": {"from": None, "to": "RuntimeError"}}
+    assert BODY not in repr(event)
+
+
+class FailingAuditLog(InMemoryAuditLog):
+    def record(self, event: AuditEvent) -> None:
+        if event.outcome == "failed":
+            raise OSError(f"row values: {BODY}")
+        super().record(event)
+
+
+@pytest.mark.req("REQ-F-CARD-06")
+def test_a_failing_failure_audit_does_not_stop_the_next_card(caplog: pytest.LogCaptureFixture) -> None:
+    broken, fine = _card(10, due_in=timedelta(hours=-2)), _card(11)
+    repository = FailingCardRepository()
+    repository.broken = broken.id
+    world = World(broken, fine, repository=repository)
+    use_case = replace(world.use_case, audit=FailingAuditLog())
+
+    with caplog.at_level(logging.ERROR, logger="cherrylove.cards"):
+        result = use_case.execute()
+
+    assert result == PublishedDueCards(1, (broken.id,))
+    assert world.cards.rows[fine.id].published_at == DEFAULT_NOW
+    assert (world.uow.commits, world.uow.rollbacks) == (1, 2)
+    _, record = caplog.records
+    logged = vars(record)
+    assert (logged["card_id"], logged["couple_id"], logged["error"]) == (str(broken.id), str(COUPLE), "OSError")
     assert record.exc_info is None
     assert BODY not in repr(logged)
