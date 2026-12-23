@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+import redis
 from django.conf import settings
 from django.db import connection
 from django.test import Client
@@ -23,7 +24,8 @@ pytestmark = pytest.mark.integration
 
 URL = "/api/v1/cards/today"
 LONG_AGO = datetime(2020, 1, 1, 12, tzinfo=UTC)
-REDIS = redis_client(settings.REDIS_URL)
+# The application's 0.25 s timeout is for failing open; the test's own reads must not flake on it.
+REDIS = redis.Redis.from_url(settings.REDIS_URL, socket_timeout=5, socket_connect_timeout=5)
 
 
 def _couple() -> tuple[Couple, User, User]:
