@@ -152,6 +152,17 @@ def test_an_id_that_is_not_a_uuid7_is_rejected(client: Client) -> None:
     assert response.json()["errors"] == [{"pointer": "/card_id", "code": "invalid_uuid_version"}]
 
 
+@pytest.mark.req("REQ-F-SYNC-03")
+@pytest.mark.django_db(transaction=True)
+def test_an_id_with_the_maximum_timestamp_is_rejected(client: Client) -> None:
+    _, author, _ = _couple()
+    response = _put(client, author, uuid.UUID("ffffffff-ffff-7fff-bfff-ffffffffffff"))
+    assert response.status_code == 400
+    assert response.json()["errors"] == [
+        {"pointer": "/card_id", "code": "timestamp_too_far_ahead", "params": {"max_hours": 24}}
+    ]
+
+
 @pytest.mark.req("REQ-N-SEC-01")
 @pytest.mark.django_db
 def test_both_methods_need_a_token(client: Client) -> None:

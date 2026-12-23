@@ -15,6 +15,7 @@ from cherrylove.shared.domain.clock import Clock
 from cherrylove.shared.domain.errors import FieldError
 
 MAX_CLOCK_SKEW = timedelta(hours=24)
+UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +31,9 @@ class Uuid7:
                 raise FieldError(pointer, "invalid_format") from None
         if raw.version != 7:
             raise FieldError(pointer, "invalid_uuid_version")
-        if timestamp_of(raw) > clock.now() + MAX_CLOCK_SKEW:
+        # Integer milliseconds: a 48-bit timestamp can exceed what `datetime` can represent.
+        limit_ms = (clock.now() + MAX_CLOCK_SKEW - UNIX_EPOCH) // timedelta(milliseconds=1)
+        if _unix_ms(raw) > limit_ms:
             raise FieldError(pointer, "timestamp_too_far_ahead", max_hours=24)
         return cls(raw)
 
@@ -40,7 +43,11 @@ class Uuid7:
 
 def timestamp_of(value: uuid.UUID) -> datetime:
     """The 48-bit Unix-milliseconds prefix of a UUIDv7 (RFC 9562 §5.7)."""
-    return datetime.fromtimestamp((value.int >> 80) / 1000, tz=UTC)
+    return datetime.fromtimestamp(_unix_ms(value) / 1000, tz=UTC)
+
+
+def _unix_ms(value: uuid.UUID) -> int:
+    return value.int >> 80
 
 
 class CoupleId(Uuid7):

@@ -38,6 +38,14 @@ def test_rejects_timestamps_more_than_24_hours_ahead(offset: timedelta) -> None:
 
 
 @pytest.mark.req("REQ-F-SYNC-03")
+def test_rejects_the_maximum_timestamp() -> None:
+    with pytest.raises(FieldError) as error:
+        Uuid7.parse("ffffffff-ffff-7fff-bfff-ffffffffffff", CLOCK)
+    assert error.value.field_code == "timestamp_too_far_ahead"
+    assert error.value.params == {"max_hours": 24}
+
+
+@pytest.mark.req("REQ-F-SYNC-03")
 @given(version=st.sampled_from([1, 3, 4, 5, 6, 8]), value=st.integers(min_value=0, max_value=(1 << 128) - 1))
 def test_rejects_every_other_version(version: int, value: int) -> None:
     raw = uuid.UUID(int=value, version=version)
