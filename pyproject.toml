@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = "==3.14.10"
 dependencies = [
   "argon2-cffi==25.1.0",
-  "boto3==1.44.11",
+  "boto3==1.44.23",
   "cryptography==50.0.2",
   "django==5.2.20",
   "django-tasks==0.12.0",
