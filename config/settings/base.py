@@ -45,6 +45,15 @@ INVITE_LINK_TEMPLATE = env.required("INVITE_LINK_TEMPLATE")
 RECOVERY_LINK_TEMPLATE = env.required("RECOVERY_LINK_TEMPLATE")
 PASSWORD_RESET_TIMEOUT = 30 * 60
 
+# Private S3-compatible object storage (ADR-007 §2/§7). API and worker use S3_ENDPOINT; S3_PUBLIC_ENDPOINT only
+# signs what the client receives.
+S3_ENDPOINT = env.required("S3_ENDPOINT")
+S3_PUBLIC_ENDPOINT = env.required("S3_PUBLIC_ENDPOINT")
+S3_REGION = env.required("S3_REGION")
+S3_BUCKET = env.required("S3_BUCKET")
+S3_ACCESS_KEY = env.required("S3_ACCESS_KEY")
+S3_SECRET_KEY = env.required("S3_SECRET_KEY")
+
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",

@@ -1,0 +1,36 @@
+"""Media ports. `ObjectStorage` is the only way to reach stored bytes (ADR-007 §2/§8)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class PresignedPost:
+    url: str
+    fields: dict[str, str]
+
+
+class ObjectStorage(Protocol):
+    def presign_post(self, key: str, *, content_type: str, size_bytes: int, expires_in: timedelta) -> PresignedPost:
+        """Client upload whose policy pins the key, the Content-Type and the exact size (ADR-007 §2)."""
+        ...
+
+    def presign_get(self, key: str, *, expires_in: timedelta) -> str:
+        """Short-lived URL for the client to read one object (ADR-007 §5)."""
+        ...
+
+    def download(self, key: str, destination: Path) -> bool:
+        """Write the object to `destination`; False when the key does not exist. Every other storage failure
+        propagates as is, so the job retries it."""
+        ...
+
+    def upload(self, source: Path, key: str, *, content_type: str, cache_control: str) -> None: ...
+
+    def delete_prefix(self, prefix: str) -> None:
+        """Delete every object under `prefix`; safe to repeat. Raise `ValueError`, before touching storage,
+        for a prefix that does not identify one asset."""
+        ...

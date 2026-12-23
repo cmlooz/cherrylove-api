@@ -41,6 +41,12 @@ RUNTIME_ENV = {
     "DB_PASSWORD": os.environ.get("DB_PASSWORD", "local-app"),
     "DB_MAINTENANCE_USER": "cherrylove_maintenance",
     "DB_MAINTENANCE_PASSWORD": os.environ.get("DB_MAINTENANCE_PASSWORD", "local-maintenance"),
+    "S3_ENDPOINT": "http://127.0.0.1:7070",
+    "S3_PUBLIC_ENDPOINT": "http://127.0.0.1:7070",
+    "S3_REGION": "us-east-1",
+    "S3_BUCKET": "cherrylove-media",
+    "S3_ACCESS_KEY": "ci-images-access-throwaway",
+    "S3_SECRET_KEY": "ci-images-secret-throwaway",
 }
 PORT = 8000  # the images' own CMD binds it; containers run one at a time on the host network
 
