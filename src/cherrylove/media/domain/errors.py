@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cherrylove.shared.domain.errors import DomainError
+from cherrylove.shared.domain.errors import DomainError, FieldError
 
 
 class FileTooLarge(DomainError):
@@ -28,3 +28,10 @@ class MediaRejected(DomainError):
 
 class InvalidAssetTransition(Exception):
     """A transition from the wrong status: a caller bug, not a domain answer, so the handler logs it as a 500."""
+
+
+class MediaIdTaken(FieldError):
+    """DEC-065: every used ID gets this one answer, whoever holds it, so existence never leaks."""
+
+    def __init__(self) -> None:
+        super().__init__("/media_id", "invalid_media")

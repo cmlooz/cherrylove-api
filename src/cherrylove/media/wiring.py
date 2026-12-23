@@ -6,8 +6,18 @@ from functools import cache
 
 from django.conf import settings
 
+from cherrylove.audit.application.public import audit_log
+from cherrylove.backoffice.application.public import media_limits
+from cherrylove.media.application.commands.complete_upload import CompleteUpload
+from cherrylove.media.application.commands.create_upload import CreateUpload
+from cherrylove.media.application.commands.validate_asset import ValidateAsset
 from cherrylove.media.application.ports import ObjectStorage
+from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository, DjangoMediaStorageRepository
 from cherrylove.media.infrastructure.storage.s3 import S3ObjectStorage
+from cherrylove.shared.infrastructure.clock import SystemClock
+from cherrylove.shared.infrastructure.django_job_queue import DjangoJobQueue
+from cherrylove.shared.infrastructure.django_unit_of_work import DjangoUnitOfWork
+from cherrylove.sync.application.public import change_recorder
 
 
 @cache
@@ -20,4 +30,34 @@ def object_storage() -> ObjectStorage:
         bucket=settings.S3_BUCKET,
         access_key=settings.S3_ACCESS_KEY,
         secret_key=settings.S3_SECRET_KEY,
+    )
+
+
+def create_upload() -> CreateUpload:
+    return CreateUpload(
+        DjangoUnitOfWork(),
+        SystemClock(),
+        DjangoMediaAssetRepository(),
+        DjangoMediaStorageRepository(),
+        object_storage(),
+        media_limits,
+        audit_log(),
+    )
+
+
+def complete_upload() -> CompleteUpload:
+    return CompleteUpload(
+        DjangoUnitOfWork(), SystemClock(), DjangoMediaAssetRepository(), DjangoJobQueue(), audit_log()
+    )
+
+
+def validate_asset() -> ValidateAsset:
+    return ValidateAsset(
+        DjangoUnitOfWork(),
+        SystemClock(),
+        DjangoMediaAssetRepository(),
+        DjangoMediaStorageRepository(),
+        object_storage(),
+        change_recorder(),
+        audit_log(),
     )
