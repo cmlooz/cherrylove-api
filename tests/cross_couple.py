@@ -14,7 +14,9 @@ from typing import Any
 
 from django.urls import URLPattern, URLResolver, get_resolver
 
+from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository
 from tests.integration.cards.factories import make_card
+from tests.integration.media.media_factories import new_asset
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,12 +43,20 @@ def _card(couple: Any, author: Any) -> dict[str, str]:
     return {"card_id": str(make_card(couple, author).id)}
 
 
+def _pending_upload(couple: Any, author: Any) -> dict[str, str]:
+    asset = new_asset(couple, author)
+    DjangoMediaAssetRepository().add(asset)
+    return {"media_id": str(asset.id)}
+
+
 FACTORIES: dict[str, ResourceFactory] = {
     "cards_card": ResourceFactory(
         create=_card,
         methods=("GET", "PUT", "DELETE"),
         bodies={"PUT": {"body": "not yours", "publish_at": "2027-01-01T12:00:00Z"}},
     ),
+    "media_complete_upload": ResourceFactory(create=_pending_upload, methods=("POST",)),
+    "media_get_asset": ResourceFactory(create=_pending_upload, methods=("GET",)),
 }
 
 PUBLIC_ROUTES: dict[str, str] = {

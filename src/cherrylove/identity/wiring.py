@@ -21,6 +21,7 @@ from cherrylove.identity.application.commands.send_invite_email import SendInvit
 from cherrylove.identity.application.commands.sessions import Login, Logout, RefreshSession
 from cherrylove.identity.application.queries.profile import GetCoupleHeader, GetMe
 from cherrylove.identity.infrastructure.adapters.actor_resolver import CachedActorResolver
+from cherrylove.identity.infrastructure.adapters.avatars import AvatarsViaFacade
 from cherrylove.identity.infrastructure.adapters.jwt_tokens import JwtSessionStore, JwtTokenIssuer
 from cherrylove.identity.infrastructure.adapters.mailer import DjangoInviteMailer
 from cherrylove.identity.infrastructure.adapters.passwords import DjangoPasswords, DjangoProfiles
@@ -138,7 +139,7 @@ def get_couple_header() -> GetCoupleHeader:
 
 
 def update_me() -> UpdateMe:
-    return UpdateMe(DjangoUnitOfWork(), DjangoProfiles(), actor_resolver(), audit_log())
+    return UpdateMe(DjangoUnitOfWork(), DjangoProfiles(), AvatarsViaFacade(), actor_resolver(), audit_log())
 
 
 def change_password() -> ChangePassword:
