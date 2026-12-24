@@ -13,6 +13,8 @@ from cherrylove.media.application.commands.create_upload import CreateUpload
 from cherrylove.media.application.commands.delete_objects import DeleteObjects, DeleteQuarantine
 from cherrylove.media.application.commands.validate_asset import ValidateAsset
 from cherrylove.media.application.ports import ObjectStorage
+from cherrylove.media.application.queries.assets import GetAsset
+from cherrylove.media.application.queries.signed_urls import CreateSignedUrls
 from cherrylove.media.domain.asset import MediaKind
 from cherrylove.media.infrastructure.inspection.audio_video import FfmpegInspector
 from cherrylove.media.infrastructure.inspection.images import PillowInspector
@@ -53,6 +55,14 @@ def complete_upload() -> CompleteUpload:
     return CompleteUpload(
         DjangoUnitOfWork(), SystemClock(), DjangoMediaAssetRepository(), DjangoJobQueue(), audit_log()
     )
+
+
+def get_asset() -> GetAsset:
+    return GetAsset(DjangoMediaAssetRepository())
+
+
+def create_signed_urls() -> CreateSignedUrls:
+    return CreateSignedUrls(SystemClock(), DjangoMediaAssetRepository(), object_storage())
 
 
 def validate_asset() -> ValidateAsset:

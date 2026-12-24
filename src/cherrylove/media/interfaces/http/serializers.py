@@ -34,6 +34,27 @@ class PresignedPostSerializer(serializers.Serializer[Any]):
     expires_at = serializers.DateTimeField()
 
 
+class UrlRequestSerializer(serializers.Serializer[Any]):
+    media_id = serializers.UUIDField()
+    # Any string: an unknown variant is left out of the answer, not a 400.
+    variant = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class SignedUrlsInputSerializer(serializers.Serializer[Any]):
+    items = serializers.ListField(child=UrlRequestSerializer(), max_length=100)
+
+
+class SignedUrlSerializer(serializers.Serializer[Any]):
+    media_id = serializers.UUIDField()
+    variant = serializers.CharField()
+    url = serializers.URLField()
+    expires_at = serializers.DateTimeField()
+
+
+class SignedUrlsSerializer(serializers.Serializer[Any]):
+    urls = serializers.ListField(child=SignedUrlSerializer())
+
+
 class MediaAssetSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField(source="id.value")
     kind = serializers.ChoiceField(choices=KINDS)

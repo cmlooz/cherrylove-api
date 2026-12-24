@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from cherrylove.media.domain.asset import MediaAsset
@@ -29,6 +30,9 @@ class InMemoryMediaAssetRepository:
     def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None:
         asset = self.rows.get(media_id)
         return None if asset is None or asset.couple_id != couple_id else asset
+
+    def get_many(self, couple_id: CoupleId, media_ids: Collection[MediaId]) -> list[MediaAsset]:
+        return [asset for media_id in set(media_ids) if (asset := self.get(couple_id, media_id)) is not None]
 
 
 @dataclass

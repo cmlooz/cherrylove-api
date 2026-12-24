@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -65,6 +65,10 @@ class MediaAssetRepository(Protocol):
     def save(self, asset: MediaAsset) -> None: ...
 
     def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None: ...
+
+    def get_many(self, couple_id: CoupleId, media_ids: Collection[MediaId]) -> list[MediaAsset]:
+        """The couple's assets among `media_ids`, in any status and order, with one query (REQ-N-PERF-02)."""
+        ...
 
 
 class MediaStorageRepository(Protocol):

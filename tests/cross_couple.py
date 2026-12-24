@@ -56,6 +56,7 @@ FACTORIES: dict[str, ResourceFactory] = {
         bodies={"PUT": {"body": "not yours", "publish_at": "2027-01-01T12:00:00Z"}},
     ),
     "media_complete_upload": ResourceFactory(create=_pending_upload, methods=("POST",)),
+    "media_get_asset": ResourceFactory(create=_pending_upload, methods=("GET",)),
 }
 
 PUBLIC_ROUTES: dict[str, str] = {

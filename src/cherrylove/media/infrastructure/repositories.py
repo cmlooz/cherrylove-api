@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, cast
 
 import psycopg
@@ -43,6 +43,10 @@ class DjangoMediaAssetRepository:
     def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None:
         row = MediaAssetRow.objects.for_couple(couple_id).filter(id=media_id.value).first()
         return None if row is None else to_domain(row)
+
+    def get_many(self, couple_id: CoupleId, media_ids: Collection[MediaId]) -> list[MediaAsset]:
+        rows = MediaAssetRow.objects.for_couple(couple_id).filter(id__in=[media_id.value for media_id in media_ids])
+        return [to_domain(row) for row in rows]
 
     def _row(self, asset: MediaAsset) -> MediaAssetRow:
         return MediaAssetRow(**cast("dict[str, Any]", to_columns(asset)))

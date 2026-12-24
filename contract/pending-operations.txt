@@ -8,8 +8,6 @@ favorites_list_mine
 favorites_star_item
 favorites_unstar_item
 home_get_dashboard
-media_create_signed_urls
-media_get_asset
 memories_delete_memory
 memories_delete_place
 memories_delete_song
