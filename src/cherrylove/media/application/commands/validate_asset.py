@@ -57,8 +57,6 @@ class ValidateAsset:
         with TemporaryDirectory() as folder:
             source = Path(folder) / "upload"
             match self._inspect(asset, source):
-                case None:
-                    return
                 case RejectionCode() as code:
                     self._reject(couple_id, media_id, code)
                 case derived:
@@ -66,15 +64,13 @@ class ValidateAsset:
                     variants = tuple(variant for variant in Variant if variant in derived)
                     self._publish(couple_id, media_id, stored_bytes=stored_bytes, variants=variants)
 
-    def _inspect(self, asset: MediaAsset, source: Path) -> Mapping[Variant, Path] | RejectionCode | None:
-        """Download to `source` and inspect; None when this kind cannot be inspected yet."""
+    def _inspect(self, asset: MediaAsset, source: Path) -> Mapping[Variant, Path] | RejectionCode:
+        """Download to `source` and inspect."""
         if not self.storage.download(quarantine_key(asset.couple_id, asset.id), source):
             return RejectionCode.OBJECT_MISSING
         if source.stat().st_size != asset.declared_size:
             return RejectionCode.SIZE_MISMATCH
-        inspector = self.inspectors.get(asset.kind)
-        if inspector is None:
-            return None  # Video and audio have no inspector yet: they stay pending.
+        inspector = self.inspectors[asset.kind]
         return inspector.inspect(source, kind=asset.kind, content_type=asset.declared_content_type)
 
     def _upload(self, asset: MediaAsset, source: Path, derived: Mapping[Variant, Path]) -> int:

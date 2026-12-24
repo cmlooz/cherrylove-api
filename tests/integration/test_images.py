@@ -1,4 +1,5 @@
-"""API and worker images start, answer /healthz and run as non-root (ADR-015 §3/§4).
+"""API and worker images start, answer /healthz and run as non-root (ADR-015 §3/§4); only the worker
+carries ffmpeg, and it can inspect a video with it (ADR-007 §8).
 
 Runs in the CI `images` job, which builds both images and exports their tags; skipped elsewhere.
 """
@@ -97,3 +98,41 @@ def test_image_runs_as_non_root(kind: str) -> None:
         ["docker", "run", "--rm", "--entrypoint", "id", image, "-u"], check=True, capture_output=True, text=True
     ).stdout.strip()
     assert uid == "10001"
+
+
+@pytest.mark.req("REQ-N-QA-04")
+def test_the_api_image_has_no_ffmpeg() -> None:
+    script = "import shutil; print(shutil.which('ffmpeg'), shutil.which('ffprobe'))"
+    found = subprocess.run(
+        ["docker", "run", "--rm", "--entrypoint", "python", _image("api"), "-c", script],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert found == "None None"
+
+
+# Runs inside the worker image, with its own ffmpeg and code.
+INSPECT_A_VIDEO = """
+import subprocess, tempfile
+from pathlib import Path
+from cherrylove.media.domain.asset import MediaKind
+from cherrylove.media.infrastructure.inspection.audio_video import FfmpegInspector
+
+with tempfile.TemporaryDirectory() as folder:
+    video = Path(folder) / "upload"
+    source = "testsrc=size=64x32:duration=1:rate=5"
+    make = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-c:v", "mpeg4", "-f", "mp4", video]
+    subprocess.run(make, check=True)
+    result = FfmpegInspector().inspect(video, kind=MediaKind.VIDEO, content_type="video/mp4")
+    print(",".join(result))
+"""
+
+
+@pytest.mark.req("REQ-N-QA-04")
+def test_the_worker_image_inspects_a_video() -> None:
+    offline = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "python"]
+    variants = subprocess.run(
+        [*offline, _image("worker"), "-c", INSPECT_A_VIDEO], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    assert variants == "poster_800"

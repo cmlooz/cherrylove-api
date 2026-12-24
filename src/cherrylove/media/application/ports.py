@@ -46,7 +46,7 @@ class FileInspector(Protocol):
     def inspect(self, source: Path, *, kind: MediaKind, content_type: str) -> Mapping[Variant, Path] | RejectionCode:
         """Open the uploaded file and derive its variants, all WebP, in the folder of `source`, which the
         caller deletes. A problem of the file is returned as a `RejectionCode`; a problem of ours (missing
-        binary, full disk) is raised, so the job retries.
+        binary, killed tool, full disk) is raised, so the job retries.
         """
         ...
 

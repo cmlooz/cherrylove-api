@@ -26,7 +26,7 @@ from cherrylove.shared.infrastructure.orm import JobExecution
 from cherrylove.sync.application.public import provision_sync_state
 from cherrylove.sync.infrastructure.orm import SyncEntityIndex, SyncState
 from tests.fakes.object_storage import InMemoryObjectStorage, StoredObject
-from tests.integration.media.media_factories import member, new_asset
+from tests.integration.media.media_factories import make_audio, make_video, member, new_asset
 
 pytestmark = pytest.mark.integration
 
@@ -61,10 +61,12 @@ def _use(monkeypatch: pytest.MonkeyPatch, storage: InMemoryObjectStorage) -> InM
     return storage
 
 
-def _pending(size: int = SIZE, kind: MediaKind = MediaKind.PHOTO) -> tuple[Couple, MediaAsset]:
+def _pending(
+    size: int = SIZE, kind: MediaKind = MediaKind.PHOTO, content_type: str = "image/jpeg"
+) -> tuple[Couple, MediaAsset]:
     couple, owner = member()
     provision_sync_state(CoupleId(couple.id))
-    asset = replace(new_asset(couple, owner, size_bytes=size), kind=kind)
+    asset = replace(new_asset(couple, owner, size_bytes=size), kind=kind, declared_content_type=content_type)
     DjangoMediaAssetRepository().add(asset)
     MediaStorageRow(couple_id=couple.id, reserved_bytes=size).save(force_insert=True)
     return couple, asset
@@ -150,6 +152,38 @@ def test_a_good_image_becomes_ready(monkeypatch: pytest.MonkeyPatch, kind: Media
     assert _audited(asset.id.value) == [("media.ready", "system")]
     _run_enqueued("media.delete_quarantine", asset)
     assert key not in storage.objects
+
+
+@pytest.mark.req("REQ-F-MEM-09")
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("ffmpeg_tools")
+@pytest.mark.parametrize(
+    ("kind", "content_type", "make", "count"),
+    [(MediaKind.VIDEO, "video/mp4", make_video, 2), (MediaKind.AUDIO, "audio/mpeg", make_audio, 1)],
+    ids=["video", "audio"],
+)
+def test_a_good_video_or_audio_becomes_ready(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    kind: MediaKind,
+    content_type: str,
+    make: Callable[[Path], Path],
+    count: int,
+) -> None:
+    storage = _use(monkeypatch, InMemoryObjectStorage())
+    content = make(tmp_path / "upload").read_bytes()
+    couple, asset = _pending(len(content), kind, content_type)
+    storage.objects[quarantine_key(asset.couple_id, asset.id)] = StoredObject(content, content_type, "")
+
+    assert _run(asset) is True
+
+    prefix = asset_prefix(asset.couple_id, asset.id)
+    stored = [item for name, item in storage.objects.items() if name.startswith(prefix)]
+    total = sum(len(item.content) for item in stored)
+    assert len(stored) == count
+    assert (_stored(asset).status, _stored(asset).stored_bytes) == (MediaStatus.READY, total)
+    assert _quota(couple) == (total, 0)
 
 
 @pytest.mark.req("REQ-F-MEM-09")

@@ -61,13 +61,13 @@ class BrokenVariantUpload(InMemoryObjectStorage):
 
 
 class World:
-    def __init__(self, storage: InMemoryObjectStorage | None = None, kind: MediaKind = MediaKind.PHOTO) -> None:
+    def __init__(self, storage: InMemoryObjectStorage | None = None) -> None:
         asset = MediaAsset.start(
             id=MEDIA,
             couple_id=COUPLE,
             owner_id=UserId(uuid7_at(DEFAULT_NOW, 2)),
-            kind=kind,
-            content_type="video/mp4" if kind is MediaKind.VIDEO else "image/jpeg",
+            kind=MediaKind.PHOTO,
+            content_type="image/jpeg",
             size_bytes=SIZE,
             now=DEFAULT_NOW,
         )
@@ -172,17 +172,6 @@ def test_a_bad_upload_is_rejected_once(
     assert [(e.action, e.resolved_actor_type) for e in world.audit.events] == [("media.rejected", "system")]
     assert world.jobs.jobs == [QUARANTINE_DELETION, OBJECT_DELETION]
     assert set(world.storage.objects) <= {KEY}
-
-
-@pytest.mark.req("REQ-F-MEM-09")
-def test_a_kind_without_inspector_stays_pending() -> None:
-    world = World(kind=MediaKind.VIDEO)
-    world.stored()
-    world.run()
-    assert world.assets.rows[MEDIA].status is MediaStatus.PENDING
-    assert world.untouched()
-    assert world.jobs.jobs == []
-    assert set(world.storage.objects) == {KEY}
 
 
 @pytest.mark.req("REQ-F-MEM-09")

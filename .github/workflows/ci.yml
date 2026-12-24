@@ -187,6 +187,11 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync
+      # The media tests run the real tools, as the worker image does (ADR-007 §8).
+      - name: ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Database roles (ADR-008 §4)
         env:
           PGHOST: 127.0.0.1
@@ -204,6 +209,8 @@ jobs:
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --database maintenance
       - name: All tests with coverage
+        env:
+          CHERRYLOVE_REQUIRE_FFMPEG: "1"
         run: uv run pytest --cov --cov-report=xml --cov-report=term
       - name: Coverage gates (ADR-014 §7)
         run: |

@@ -30,7 +30,10 @@ EXPOSE 8000
 FROM base AS api
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--access-logfile", "-"]
 
-# The worker shares the code. Until the job queue exists it serves the same health probe; F1.15 switches its
-# command to the django-tasks worker (keeping a probe) and F4.6 adds ffmpeg to this stage only (ADR-007 §8).
+# The worker shares the code. Its command still serves the health probe; F8.4 switches it to the django-tasks
+# worker (keeping a probe). ffmpeg is here for F4.6, in this stage only (ADR-007 §8).
 FROM base AS worker
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+USER 10001
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--access-logfile", "-"]

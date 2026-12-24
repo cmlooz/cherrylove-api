@@ -14,6 +14,7 @@ from cherrylove.media.application.commands.delete_objects import DeleteObjects, 
 from cherrylove.media.application.commands.validate_asset import ValidateAsset
 from cherrylove.media.application.ports import ObjectStorage
 from cherrylove.media.domain.asset import MediaKind
+from cherrylove.media.infrastructure.inspection.audio_video import FfmpegInspector
 from cherrylove.media.infrastructure.inspection.images import PillowInspector
 from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository, DjangoMediaStorageRepository
 from cherrylove.media.infrastructure.storage.s3 import S3ObjectStorage
@@ -56,6 +57,7 @@ def complete_upload() -> CompleteUpload:
 
 def validate_asset() -> ValidateAsset:
     images = PillowInspector()
+    audio_video = FfmpegInspector()
     return ValidateAsset(
         DjangoUnitOfWork(),
         SystemClock(),
@@ -65,7 +67,12 @@ def validate_asset() -> ValidateAsset:
         change_recorder(),
         audit_log(),
         DjangoJobQueue(),
-        {MediaKind.PHOTO: images, MediaKind.AVATAR: images},
+        {
+            MediaKind.PHOTO: images,
+            MediaKind.AVATAR: images,
+            MediaKind.VIDEO: audio_video,
+            MediaKind.AUDIO: audio_video,
+        },
     )
 
 
