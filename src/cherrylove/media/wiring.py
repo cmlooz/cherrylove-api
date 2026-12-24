@@ -8,14 +8,23 @@ from django.conf import settings
 
 from cherrylove.audit.application.public import audit_log
 from cherrylove.backoffice.application.public import media_limits
+from cherrylove.media.application.commands.attach_detach import AttachMedia, DetachMedia
+from cherrylove.media.application.commands.clean_up import (
+    DeleteNeverAttached,
+    GiveUpValidation,
+    ReleaseStaleReservations,
+    RetryValidation,
+)
 from cherrylove.media.application.commands.complete_upload import CompleteUpload
 from cherrylove.media.application.commands.create_upload import CreateUpload
+from cherrylove.media.application.commands.delete_assets import DeleteAssets
 from cherrylove.media.application.commands.delete_objects import DeleteObjects, DeleteQuarantine
 from cherrylove.media.application.commands.validate_asset import ValidateAsset
 from cherrylove.media.application.ports import ObjectStorage
 from cherrylove.media.application.queries.assets import GetAsset
 from cherrylove.media.application.queries.signed_urls import CreateSignedUrls
 from cherrylove.media.domain.asset import MediaKind
+from cherrylove.media.infrastructure.due_media import DjangoDueMedia
 from cherrylove.media.infrastructure.inspection.audio_video import FfmpegInspector
 from cherrylove.media.infrastructure.inspection.images import PillowInspector
 from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository, DjangoMediaStorageRepository
@@ -92,3 +101,47 @@ def delete_quarantine() -> DeleteQuarantine:
 
 def delete_objects() -> DeleteObjects:
     return DeleteObjects(DjangoMediaAssetRepository(), object_storage())
+
+
+def _delete_assets() -> DeleteAssets:
+    return DeleteAssets(
+        DjangoMediaAssetRepository(),
+        DjangoMediaStorageRepository(),
+        change_recorder(),
+        audit_log(),
+        DjangoJobQueue(),
+    )
+
+
+def attach_media() -> AttachMedia:
+    return AttachMedia(SystemClock(), DjangoMediaAssetRepository())
+
+
+def detach_media() -> DetachMedia:
+    return DetachMedia(SystemClock(), _delete_assets())
+
+
+def release_stale_reservations() -> ReleaseStaleReservations:
+    return ReleaseStaleReservations(
+        DjangoUnitOfWork(),
+        SystemClock(),
+        DjangoDueMedia(),
+        DjangoMediaAssetRepository(),
+        DjangoMediaStorageRepository(),
+        DjangoJobQueue(),
+        audit_log(),
+    )
+
+
+def delete_never_attached() -> DeleteNeverAttached:
+    return DeleteNeverAttached(DjangoUnitOfWork(), SystemClock(), DjangoDueMedia(), _delete_assets())
+
+
+def retry_validation() -> RetryValidation:
+    return RetryValidation(
+        DjangoUnitOfWork(), SystemClock(), DjangoDueMedia(), DjangoMediaAssetRepository(), DjangoJobQueue()
+    )
+
+
+def give_up_validation() -> GiveUpValidation:
+    return GiveUpValidation(DjangoUnitOfWork(), SystemClock(), DjangoDueMedia(), _delete_assets())

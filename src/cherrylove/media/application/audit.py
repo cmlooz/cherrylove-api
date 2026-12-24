@@ -9,9 +9,11 @@ from contextlib import contextmanager
 
 from cherrylove.media.domain.asset import MediaAsset
 from cherrylove.media.domain.errors import FileTooLarge, MediaIdTaken, MediaRejected, QuotaExceeded
+from cherrylove.media.domain.keys import MediaId
 from cherrylove.shared.application.audit_log import AuditEvent, AuditLog, classify, diff
 from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.errors import FieldError, NotFound
+from cherrylove.shared.domain.ids import CoupleId
 
 MEDIA_FIELDS = classify(
     "media_asset",
@@ -72,6 +74,32 @@ def media_rejected(before: MediaAsset, after: MediaAsset) -> AuditEvent:
 
 def media_ready(before: MediaAsset, after: MediaAsset) -> AuditEvent:
     return _validated("media.ready", before, after)
+
+
+def media_deleted(before: MediaAsset, after: MediaAsset | None, actor: Actor | None) -> AuditEvent:
+    """`media.deleted`, by a partner or, without an actor, by a clean-up; `after` is None when the row is removed."""
+    return AuditEvent(
+        action="media.deleted",
+        actor=actor,
+        actor_type="system" if actor is None else None,
+        couple_id=before.couple_id,
+        entity_type="media_asset",
+        entity_id=before.id.value,
+        changes=diff(MEDIA_FIELDS, _snapshot(before), {} if after is None else _snapshot(after)),
+    )
+
+
+def media_deletion_failed(couple_id: CoupleId, media_id: MediaId, error_type: str) -> AuditEvent:
+    """A clean-up could not delete this asset. The error type only: a message can carry row values."""
+    return AuditEvent(
+        action="media.deleted",
+        outcome="failed",
+        actor_type="system",
+        couple_id=couple_id,
+        entity_type="media_asset",
+        entity_id=media_id.value,
+        changes={"reason": {"from": None, "to": error_type}},
+    )
 
 
 @contextmanager

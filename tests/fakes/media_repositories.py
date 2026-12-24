@@ -24,8 +24,14 @@ class InMemoryMediaAssetRepository:
     def get_for_update(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None:
         return self.get(couple_id, media_id)
 
+    def get_many_for_update(self, couple_id: CoupleId, media_ids: Collection[MediaId]) -> list[MediaAsset]:
+        return sorted(self.get_many(couple_id, media_ids), key=lambda asset: asset.id.value)
+
     def save(self, asset: MediaAsset) -> None:
         self.rows[asset.id] = asset
+
+    def remove(self, asset: MediaAsset) -> None:
+        del self.rows[asset.id]
 
     def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None:
         asset = self.rows.get(media_id)

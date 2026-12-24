@@ -1,5 +1,5 @@
-"""`.unscoped` is used only in backoffice/infrastructure, migrations and the due-cards query of the publish
-job (ADR-005 §3, REQ-N-SEC-01, DEC-053).
+"""`.unscoped` is used only in backoffice/infrastructure, migrations, the due-cards query of the publish job
+and the due-media query of the clean-ups (ADR-005 §3, REQ-N-SEC-01, DEC-053, DEC-071).
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ALLOWED = (
     "src/cherrylove/backoffice/infrastructure/",
     "src/cherrylove/cards/infrastructure/due_cards.py",  # one file, not the folder (DEC-053)
+    "src/cherrylove/media/infrastructure/due_media.py",  # one file, not the folder (DEC-071)
 )
 
 

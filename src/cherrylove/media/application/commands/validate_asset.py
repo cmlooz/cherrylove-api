@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -35,6 +36,19 @@ VALIDATE_ASSET = "media.validate_asset"
 
 # A stored object never changes (ADR-011 §3).
 _CACHE_CONTROL = "private, max-age=31536000, immutable"
+
+
+def enqueue_validation(
+    jobs: JobQueue, couple_id: CoupleId, media_id: MediaId, *, retried_on: date | None = None
+) -> None:
+    """A retry carries its date: a key that already ran, or failed for good, never runs again (ADR-013 §2)."""
+    key = f"media.validate:{media_id}"
+    jobs.enqueue(
+        VALIDATE_ASSET,
+        {"couple_id": str(couple_id), "media_id": str(media_id)},
+        idempotency_key=key if retried_on is None else f"{key}:{retried_on.isoformat()}",
+        queue="media",
+    )
 
 
 @dataclass(frozen=True, slots=True)

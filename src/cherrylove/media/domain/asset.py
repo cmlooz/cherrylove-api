@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
 
@@ -48,6 +48,12 @@ CONTENT_TYPES: Mapping[MediaKind, frozenset[str]] = MappingProxyType(
         MediaKind.AVATAR: _IMAGES,
     }
 )
+
+# Clean-up limits; exactly at the limit the asset is due (ADR-007 §4, DEC-065, DEC-069).
+RESERVATION_TTL = timedelta(hours=1)
+ATTACH_GRACE = timedelta(hours=24)
+VALIDATION_RETRY_AFTER = timedelta(hours=24)
+VALIDATION_GIVE_UP_AFTER = timedelta(days=7)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -137,6 +143,47 @@ class MediaAsset:
         if self.status is MediaStatus.DELETED:
             raise InvalidAssetTransition
         return replace(self, status=MediaStatus.DELETED, updated_at=now)
+
+    @property
+    def is_attachable(self) -> bool:
+        """Once only, and only a file that is ready or waiting for its validation (DEC-065)."""
+        if self.attached_at is not None:
+            return False
+        if self.status is MediaStatus.PENDING:
+            return self.completed_at is not None
+        return self.status is MediaStatus.READY
+
+    def attach(self, *, now: datetime) -> MediaAsset:
+        """`updated_at` stays: it holds the time of the last presigned POST (DEC-065)."""
+        if not self.is_attachable:
+            raise InvalidAssetTransition
+        return replace(self, attached_at=now)
+
+    def is_stale_reservation(self, now: datetime) -> bool:
+        uploading = self.status is MediaStatus.PENDING and self.completed_at is None
+        return uploading and self.updated_at <= now - RESERVATION_TTL
+
+    def is_never_attached(self, now: datetime) -> bool:
+        return (
+            self.status is MediaStatus.READY
+            and self.attached_at is None
+            and self.ready_at is not None
+            and self.ready_at <= now - ATTACH_GRACE
+        )
+
+    def is_validation_retry_due(self, now: datetime) -> bool:
+        return (
+            self.status is MediaStatus.PENDING
+            and self.completed_at is not None
+            and now - VALIDATION_GIVE_UP_AFTER < self.completed_at <= now - VALIDATION_RETRY_AFTER
+        )
+
+    def is_validation_overdue(self, now: datetime) -> bool:
+        return (
+            self.status is MediaStatus.PENDING
+            and self.completed_at is not None
+            and self.completed_at <= now - VALIDATION_GIVE_UP_AFTER
+        )
 
     def _require_pending(self) -> None:
         if self.status is not MediaStatus.PENDING:

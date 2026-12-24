@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 
 from cherrylove.media.application.audit import recording_rejections
-from cherrylove.media.application.commands.validate_asset import VALIDATE_ASSET
+from cherrylove.media.application.commands.validate_asset import enqueue_validation
 from cherrylove.media.application.ports import MediaAssetRepository
 from cherrylove.media.domain.asset import MediaAsset
 from cherrylove.media.domain.keys import MediaId
@@ -35,10 +35,5 @@ class CompleteUpload:
             completed = locked.complete(now=self.clock.now())
             if completed is not locked:
                 self.assets.save(completed)
-                self.jobs.enqueue(
-                    VALIDATE_ASSET,
-                    {"couple_id": str(actor.couple_id), "media_id": str(media_id)},
-                    idempotency_key=f"media.validate:{media_id}",
-                    queue="media",
-                )
+                enqueue_validation(self.jobs, actor.couple_id, media_id)
             return completed

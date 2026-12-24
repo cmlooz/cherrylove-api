@@ -37,8 +37,20 @@ class DjangoMediaAssetRepository:
         row = MediaAssetRow.objects.for_couple(couple_id).select_for_update().filter(id=media_id.value).first()
         return None if row is None else to_domain(row)
 
+    def get_many_for_update(self, couple_id: CoupleId, media_ids: Collection[MediaId]) -> list[MediaAsset]:
+        rows = (
+            MediaAssetRow.objects.for_couple(couple_id)
+            .select_for_update()
+            .filter(id__in=[media_id.value for media_id in media_ids])
+            .order_by("id")
+        )
+        return [to_domain(row) for row in rows]
+
     def save(self, asset: MediaAsset) -> None:
         self._row(asset).save(force_update=True)
+
+    def remove(self, asset: MediaAsset) -> None:
+        MediaAssetRow.objects.for_couple(asset.couple_id).filter(id=asset.id.value).delete()
 
     def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None:
         row = MediaAssetRow.objects.for_couple(couple_id).filter(id=media_id.value).first()

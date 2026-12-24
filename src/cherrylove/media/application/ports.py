@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -62,7 +62,15 @@ class MediaAssetRepository(Protocol):
         """Lock and return the asset in any status."""
         ...
 
+    def get_many_for_update(self, couple_id: CoupleId, media_ids: Collection[MediaId]) -> list[MediaAsset]:
+        """Lock the couple's assets among `media_ids`, in any status, with one query ordered by ID."""
+        ...
+
     def save(self, asset: MediaAsset) -> None: ...
+
+    def remove(self, asset: MediaAsset) -> None:
+        """Delete the row, so the ID can start a new upload."""
+        ...
 
     def get(self, couple_id: CoupleId, media_id: MediaId) -> MediaAsset | None: ...
 
@@ -79,3 +87,15 @@ class MediaStorageRepository(Protocol):
     def save(self, quota: StorageQuota) -> None:
         """Write the counters; the limit override is never written from here."""
         ...
+
+
+class DueMediaQuery(Protocol):
+    """IDs of the assets of every couple that a clean-up has to look at, oldest first (DEC-071)."""
+
+    def stale_reservations(self, now: datetime) -> list[tuple[CoupleId, MediaId]]: ...
+
+    def never_attached(self, now: datetime) -> list[tuple[CoupleId, MediaId]]: ...
+
+    def validation_to_retry(self, now: datetime) -> list[tuple[CoupleId, MediaId]]: ...
+
+    def validation_overdue(self, now: datetime) -> list[tuple[CoupleId, MediaId]]: ...
