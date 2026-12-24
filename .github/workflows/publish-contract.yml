@@ -1,11 +1,12 @@
 # Publishes the contract as release `contract-v<info.version>` with YAML and JSON assets (ADR-003 §3, DEC-044)
-# on merges that touch contract/. CI already forced a version bump on every contract change.
+# on merges that change the OpenAPI file; the other files of contract/ do not make a new version. CI already
+# forced a version bump on every contract change.
 name: publish-contract
 
 on:
   push:
     branches: [main]
-    paths: ["contract/**"]
+    paths: ["contract/openapi.v1.yaml"]
 
 permissions:
   contents: read
