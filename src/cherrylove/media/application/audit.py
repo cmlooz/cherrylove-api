@@ -53,16 +53,25 @@ def upload_started(actor: Actor, asset: MediaAsset) -> AuditEvent:
     )
 
 
-def media_rejected(before: MediaAsset, after: MediaAsset) -> AuditEvent:
-    """`media.rejected`: the validation job refused the file (DEC-068)."""
+def _validated(action: str, before: MediaAsset, after: MediaAsset) -> AuditEvent:
+    """A change made by the validation job, so there is no actor."""
     return AuditEvent(
-        action="media.rejected",
+        action=action,
         actor_type="system",
         couple_id=after.couple_id,
         entity_type="media_asset",
         entity_id=after.id.value,
         changes=diff(MEDIA_FIELDS, _snapshot(before), _snapshot(after)),
     )
+
+
+def media_rejected(before: MediaAsset, after: MediaAsset) -> AuditEvent:
+    """`media.rejected`: the validation job refused the file (DEC-068)."""
+    return _validated("media.rejected", before, after)
+
+
+def media_ready(before: MediaAsset, after: MediaAsset) -> AuditEvent:
+    return _validated("media.ready", before, after)
 
 
 @contextmanager

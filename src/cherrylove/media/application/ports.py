@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Protocol
 
-from cherrylove.media.domain.asset import MediaAsset
-from cherrylove.media.domain.keys import MediaId
+from cherrylove.media.domain.asset import MediaAsset, MediaKind, RejectionCode
+from cherrylove.media.domain.keys import MediaId, Variant
 from cherrylove.media.domain.quota import StorageQuota
 from cherrylove.shared.domain.ids import CoupleId
 
@@ -38,6 +39,15 @@ class ObjectStorage(Protocol):
     def delete_prefix(self, prefix: str) -> None:
         """Delete every object under `prefix`; safe to repeat. Raise `ValueError`, before touching storage,
         for a prefix that does not identify one asset."""
+        ...
+
+
+class FileInspector(Protocol):
+    def inspect(self, source: Path, *, kind: MediaKind, content_type: str) -> Mapping[Variant, Path] | RejectionCode:
+        """Open the uploaded file and derive its variants, all WebP, in the folder of `source`, which the
+        caller deletes. A problem of the file is returned as a `RejectionCode`; a problem of ours (missing
+        binary, full disk) is raised, so the job retries.
+        """
         ...
 
 

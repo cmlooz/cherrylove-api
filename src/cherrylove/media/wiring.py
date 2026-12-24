@@ -10,8 +10,11 @@ from cherrylove.audit.application.public import audit_log
 from cherrylove.backoffice.application.public import media_limits
 from cherrylove.media.application.commands.complete_upload import CompleteUpload
 from cherrylove.media.application.commands.create_upload import CreateUpload
+from cherrylove.media.application.commands.delete_objects import DeleteObjects, DeleteQuarantine
 from cherrylove.media.application.commands.validate_asset import ValidateAsset
 from cherrylove.media.application.ports import ObjectStorage
+from cherrylove.media.domain.asset import MediaKind
+from cherrylove.media.infrastructure.inspection.images import PillowInspector
 from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository, DjangoMediaStorageRepository
 from cherrylove.media.infrastructure.storage.s3 import S3ObjectStorage
 from cherrylove.shared.infrastructure.clock import SystemClock
@@ -52,6 +55,7 @@ def complete_upload() -> CompleteUpload:
 
 
 def validate_asset() -> ValidateAsset:
+    images = PillowInspector()
     return ValidateAsset(
         DjangoUnitOfWork(),
         SystemClock(),
@@ -60,4 +64,14 @@ def validate_asset() -> ValidateAsset:
         object_storage(),
         change_recorder(),
         audit_log(),
+        DjangoJobQueue(),
+        {MediaKind.PHOTO: images, MediaKind.AVATAR: images},
     )
+
+
+def delete_quarantine() -> DeleteQuarantine:
+    return DeleteQuarantine(DjangoMediaAssetRepository(), object_storage())
+
+
+def delete_objects() -> DeleteObjects:
+    return DeleteObjects(DjangoMediaAssetRepository(), object_storage())
