@@ -13,7 +13,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from cherrylove.identity.infrastructure.orm import Couple, CoupleMembership, User
-from cherrylove.media.domain.asset import MediaAsset, MediaKind, MediaStatus
+from cherrylove.media.domain.asset import MediaAsset, MediaKind, MediaStatus, RejectionCode
 from cherrylove.media.domain.keys import MediaId
 from cherrylove.media.infrastructure.orm import MediaStorage as MediaStorageRow
 from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository
@@ -186,6 +186,28 @@ def test_an_unusable_avatar_rolls_the_whole_update_back(
     assert (camila.name, camila.avatar_media_id) == ("Camila", current)
     assert _stored(couple, current).status is MediaStatus.READY
     assert _stored(couple, refused).attached_at is None
+
+
+@pytest.mark.req("DEC-080", "ADR-007", "DEC-066")
+@pytest.mark.django_db(transaction=True)
+def test_an_own_rejected_avatar_is_still_a_400(client: Client) -> None:
+    couple = _media_couple()
+    camila = _user(couple, 1, "Camila")
+    pair = _login(client, camila)
+    rejected = replace(
+        new_asset(couple, camila, size_bytes=SIZE),
+        kind=MediaKind.AVATAR,
+        status=MediaStatus.REJECTED,
+        rejection_code=RejectionCode.UNDECODABLE,
+    )
+    DjangoMediaAssetRepository().add(rejected)
+
+    response = _patch_me(client, pair, avatar_media_id=str(rejected.id.value))
+
+    assert response.status_code == 400
+    assert response.json()["errors"] == [{"pointer": "/avatar_media_id", "code": "invalid_media"}]
+    camila.refresh_from_db()
+    assert camila.avatar_media_id is None
 
 
 @pytest.mark.req("REQ-F-ACC-03")

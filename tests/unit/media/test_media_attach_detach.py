@@ -9,7 +9,8 @@ import pytest
 
 from cherrylove.media.application.commands.attach_detach import AttachMedia, DetachMedia
 from cherrylove.media.application.commands.delete_assets import DeleteAssets
-from cherrylove.media.domain.asset import MediaAsset, MediaKind, MediaStatus
+from cherrylove.media.domain.asset import MediaAsset, MediaKind, MediaStatus, RejectionCode
+from cherrylove.media.domain.errors import MediaRejected
 from cherrylove.media.domain.keys import MediaId
 from cherrylove.media.domain.quota import StorageQuota
 from cherrylove.shared.domain.actor import Actor, Membership
@@ -57,6 +58,7 @@ def _asset(
         asset,
         kind=kind,
         status=status,
+        rejection_code=RejectionCode.UNDECODABLE if status is MediaStatus.REJECTED else None,
         stored_bytes=size - 10 if status is MediaStatus.READY else None,
         completed_at=DEFAULT_NOW if completed else None,
         ready_at=DEFAULT_NOW if status is MediaStatus.READY else None,
@@ -79,7 +81,7 @@ class World:
 GOOD = _asset(100)
 
 
-@pytest.mark.req("REQ-F-MEM-09")
+@pytest.mark.req("REQ-F-MEM-09", "DEC-080")
 @pytest.mark.parametrize(
     "bad",
     [
@@ -88,11 +90,24 @@ GOOD = _asset(100)
         _asset(101, kind=MediaKind.AUDIO),
         _asset(101, attached=True),
         _asset(101, MediaStatus.PENDING, completed=False),
-        _asset(101, MediaStatus.REJECTED),
+        _asset(101, MediaStatus.REJECTED, owner=PARTNER),
+        _asset(101, MediaStatus.REJECTED, kind=MediaKind.AUDIO),
+        _asset(101, MediaStatus.REJECTED, attached=True),
         _asset(101, MediaStatus.DELETED),
         None,
     ],
-    ids=["other-couple", "partner", "kind", "attached", "not-completed", "rejected", "deleted", "unknown"],
+    ids=[
+        "other-couple",
+        "partner",
+        "kind",
+        "attached",
+        "not-completed",
+        "partner-rejected",
+        "kind-rejected",
+        "attached-rejected",
+        "deleted",
+        "unknown",
+    ],
 )
 def test_a_file_that_cannot_be_attached_refuses_the_whole_call(bad: MediaAsset | None) -> None:
     world = World(GOOD) if bad is None else World(GOOD, bad)
@@ -104,6 +119,20 @@ def test_a_file_that_cannot_be_attached_refuses_the_whole_call(bad: MediaAsset |
     assert (error.value.pointer, error.value.field_code) == ("/media_ids/1", "invalid_media")
     assert world.assets.rows[GOOD.id] == GOOD
     assert bad is None or world.assets.rows[bad.id] == bad
+
+
+@pytest.mark.req("DEC-080", "ADR-007")
+def test_the_actors_own_rejected_file_answers_media_rejected_and_attaches_nothing() -> None:
+    rejected = _asset(101, MediaStatus.REJECTED)
+    world = World(GOOD, rejected)
+    refs = {"/media_ids/0": GOOD.id.value, "/media_ids/1": rejected.id.value}
+
+    with pytest.raises(MediaRejected) as error:
+        world.attach.execute(OWNER, refs, kinds={MediaKind.PHOTO})
+
+    assert (error.value.code, error.value.status) == ("media_rejected", 409)
+    assert error.value.params == {"rejection_code": RejectionCode.UNDECODABLE}
+    assert world.assets.rows == {GOOD.id: GOOD, rejected.id: rejected}
 
 
 @pytest.mark.req("REQ-F-MEM-09")

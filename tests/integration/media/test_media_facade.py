@@ -11,12 +11,13 @@ from django.db.transaction import TransactionManagementError
 from django.test.utils import CaptureQueriesContext
 from django_tasks_db.models import DBTaskResult
 
-from cherrylove.identity.infrastructure.orm import Couple, User
+from cherrylove.identity.infrastructure.orm import Couple, CoupleMembership, User
 from cherrylove.media.application import public
-from cherrylove.media.domain.asset import MediaAsset, MediaStatus
+from cherrylove.media.domain.asset import MediaAsset, MediaStatus, RejectionCode
 from cherrylove.media.infrastructure.orm import MediaStorage as MediaStorageRow
 from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository
 from cherrylove.shared.domain.actor import Actor, Membership
+from cherrylove.shared.domain.errors import FieldError
 from cherrylove.shared.domain.ids import CoupleId, UserId
 from cherrylove.sync.application.public import provision_sync_state
 from cherrylove.sync.infrastructure.orm import SyncEntityIndex
@@ -97,6 +98,45 @@ def test_attach_and_detach_through_the_facade() -> None:
     assert (_synced(couple), _used(couple)) == (2, 0)
     assert [_jobs(asset) for asset in assets] == [1, 1]
     assert [_audited(asset.id.value) for asset in assets] == [["media.deleted"]] * 2
+
+
+def _rejected(couple: Couple, owner_id: uuid.UUID) -> MediaAsset:
+    asset = replace(
+        new_asset(couple, User.objects.get(id=owner_id), size_bytes=SIZE),
+        status=MediaStatus.REJECTED,
+        rejection_code=RejectionCode.UNDECODABLE,
+    )
+    DjangoMediaAssetRepository().add(asset)
+    return asset
+
+
+@pytest.mark.req("DEC-080", "ADR-007")
+@pytest.mark.django_db(transaction=True)
+def test_an_own_rejected_file_is_a_409_and_nothing_is_attached() -> None:
+    couple, actor, assets = _world()
+    rejected = _rejected(couple, actor.user_id.value)
+
+    with pytest.raises(public.MediaRejected) as error, transaction.atomic():
+        public.attach(actor, _refs([assets[0], rejected]), kinds={public.MediaKind.PHOTO})
+
+    assert (error.value.code, error.value.status) == ("media_rejected", 409)
+    assert error.value.params == {"rejection_code": RejectionCode.UNDECODABLE}
+    assert _stored(assets[0]).attached_at is None
+
+
+@pytest.mark.req("DEC-080", "ADR-007")
+@pytest.mark.django_db(transaction=True)
+def test_a_rejected_file_of_the_partner_is_only_invalid_media() -> None:
+    couple, actor, assets = _world()
+    partner = User.objects.create_user(f"m.{uuid.uuid4().hex[:8]}@example.com", "correct horse battery", name="P")
+    CoupleMembership.objects.create(couple=couple, user=partner, slot=2)
+    rejected = _rejected(couple, partner.id)
+
+    with pytest.raises(FieldError) as error, transaction.atomic():
+        public.attach(actor, _refs([assets[0], rejected]), kinds={public.MediaKind.PHOTO})
+
+    assert (error.value.pointer, error.value.field_code) == ("/media_ids/1", "invalid_media")
+    assert _stored(assets[0]).attached_at is None
 
 
 @pytest.mark.req("REQ-F-MEM-10")
