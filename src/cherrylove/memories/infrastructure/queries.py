@@ -1,0 +1,43 @@
+"""Read-side adapter of places (CQRS-lite): every query is scoped by the couple (ADR-005 §3)."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+
+from django.db.models import Count, QuerySet
+
+from cherrylove.memories.domain.place import Place, PlaceId
+from cherrylove.memories.infrastructure.mappers import place_to_domain
+from cherrylove.memories.infrastructure.orm import Memory as MemoryRow
+from cherrylove.memories.infrastructure.orm import Place as PlaceRow
+from cherrylove.shared.application.cipher import Cipher
+from cherrylove.shared.domain.ids import CoupleId
+
+
+def _live_memories(couple_id: CoupleId) -> QuerySet[MemoryRow]:
+    return MemoryRow.objects.for_couple(couple_id).filter(deleted_at__isnull=True)
+
+
+class DjangoPlaceReader:
+    def __init__(self, cipher: Cipher) -> None:
+        self._cipher = cipher
+
+    def get(self, couple_id: CoupleId, place_id: PlaceId) -> Place | None:
+        row = PlaceRow.objects.for_couple(couple_id).filter(id=place_id.value).first()
+        return None if row is None else place_to_domain(row, self._cipher)
+
+    def list_live(self, couple_id: CoupleId, after: PlaceId | None, limit: int) -> list[Place]:
+        rows = PlaceRow.objects.for_couple(couple_id).filter(deleted_at__isnull=True)
+        if after is not None:
+            rows = rows.filter(id__lt=after.value)
+        return [place_to_domain(row, self._cipher) for row in rows.order_by("-id")[:limit]]
+
+    def memory_counts(self, couple_id: CoupleId, place_ids: Sequence[PlaceId]) -> dict[PlaceId, int]:
+        linked = _live_memories(couple_id).filter(place_id__in=[place_id.value for place_id in place_ids])
+        totals = {row["place_id"]: row["total"] for row in linked.values("place_id").annotate(total=Count("id"))}
+        return {place_id: totals[place_id.value] for place_id in place_ids if place_id.value in totals}
+
+    def memory_ids(self, couple_id: CoupleId, place_id: PlaceId) -> list[uuid.UUID]:
+        linked = _live_memories(couple_id).filter(place_id=place_id.value)
+        return list(linked.order_by("-memory_date", "-id").values_list("id", flat=True))

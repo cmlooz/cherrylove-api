@@ -9,16 +9,12 @@ favorites_star_item
 favorites_unstar_item
 home_get_dashboard
 memories_delete_memory
-memories_delete_place
 memories_delete_song
 memories_get_memory
-memories_get_place
 memories_get_song
 memories_list_memories
-memories_list_places
 memories_list_songs
 memories_upsert_memory
-memories_upsert_place
 memories_upsert_song
 notifications_delete_device
 notifications_get_preferences
