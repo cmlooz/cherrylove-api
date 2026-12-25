@@ -1,16 +1,19 @@
-"""Read-side adapter of places (CQRS-lite): every query is scoped by the couple (ADR-005 §3)."""
+"""Read-side adapters of places and songs (CQRS-lite): every query is scoped by the couple (ADR-005 §3)."""
 
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from collections.abc import Sequence
 
 from django.db.models import Count, QuerySet
 
 from cherrylove.memories.domain.place import Place, PlaceId
-from cherrylove.memories.infrastructure.mappers import place_to_domain
+from cherrylove.memories.domain.song import Song, SongId
+from cherrylove.memories.infrastructure.mappers import place_to_domain, song_to_domain
 from cherrylove.memories.infrastructure.orm import Memory as MemoryRow
 from cherrylove.memories.infrastructure.orm import Place as PlaceRow
+from cherrylove.memories.infrastructure.orm import Song as SongRow
 from cherrylove.shared.application.cipher import Cipher
 from cherrylove.shared.domain.ids import CoupleId
 
@@ -41,3 +44,26 @@ class DjangoPlaceReader:
     def memory_ids(self, couple_id: CoupleId, place_id: PlaceId) -> list[uuid.UUID]:
         linked = _live_memories(couple_id).filter(place_id=place_id.value)
         return list(linked.order_by("-memory_date", "-id").values_list("id", flat=True))
+
+
+class DjangoSongReader:
+    def __init__(self, cipher: Cipher) -> None:
+        self._cipher = cipher
+
+    def get(self, couple_id: CoupleId, song_id: SongId) -> Song | None:
+        row = SongRow.objects.for_couple(couple_id).filter(id=song_id.value).first()
+        return None if row is None else song_to_domain(row, self._cipher)
+
+    def list_live(self, couple_id: CoupleId, after: SongId | None, limit: int) -> list[Song]:
+        rows = SongRow.objects.for_couple(couple_id).filter(deleted_at__isnull=True)
+        if after is not None:
+            rows = rows.filter(id__lt=after.value)
+        return [song_to_domain(row, self._cipher) for row in rows.order_by("-id")[:limit]]
+
+    def memory_ids(self, couple_id: CoupleId, song_ids: Sequence[SongId]) -> dict[SongId, list[uuid.UUID]]:
+        # Django sends no query for an empty `__in`.
+        linked = _live_memories(couple_id).filter(song_id__in=[song_id.value for song_id in song_ids])
+        found: defaultdict[uuid.UUID | None, list[uuid.UUID]] = defaultdict(list)
+        for song_id, memory_id in linked.order_by("-memory_date", "-id").values_list("song_id", "id"):
+            found[song_id].append(memory_id)
+        return {song_id: found[song_id.value] for song_id in song_ids if song_id.value in found}

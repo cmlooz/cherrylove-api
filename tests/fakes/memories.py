@@ -1,4 +1,4 @@
-"""In-memory place ports, with the visibility rule, versioning and ordering of the real ones."""
+"""In-memory place and song ports, with the visibility rule, versioning and ordering of the real ones."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from datetime import date, datetime
 
 from cherrylove.memories.application.ports import UnlinkedMemory
 from cherrylove.memories.domain.place import Place, PlaceId
+from cherrylove.memories.domain.song import Song, SongId
+from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.ids import CoupleId, UserId
 
 
@@ -21,6 +23,11 @@ class LinkedMemory:
     memory_date: date = date(2026, 10, 31)
     version: int = 1
     deleted_at: datetime | None = None
+    song_id: SongId | None = None
+
+
+def _gallery_order(memories: list[LinkedMemory]) -> list[uuid.UUID]:
+    return [memory.id for memory in sorted(memories, key=lambda m: (m.memory_date, m.id), reverse=True)]
 
 
 @dataclass
@@ -53,17 +60,26 @@ class InMemoryMemoryLinks:
         self.rows[memory.id] = memory
         return memory
 
-    def live(self, couple_id: CoupleId, place_id: PlaceId) -> list[LinkedMemory]:
+    def live(self, couple_id: CoupleId, target: PlaceId | SongId) -> list[LinkedMemory]:
         return [
             memory
             for memory in self.rows.values()
-            if memory.couple_id == couple_id and memory.place_id == place_id and memory.deleted_at is None
+            if memory.couple_id == couple_id
+            and target in (memory.place_id, memory.song_id)
+            and memory.deleted_at is None
         ]
 
     def unlink_place(self, couple_id: CoupleId, place_id: PlaceId, *, now: datetime) -> list[UnlinkedMemory]:
-        found = sorted(self.live(couple_id, place_id), key=lambda memory: memory.id)
+        return self._unlink(couple_id, place_id)
+
+    def unlink_song(self, couple_id: CoupleId, song_id: SongId, *, now: datetime) -> list[UnlinkedMemory]:
+        return self._unlink(couple_id, song_id)
+
+    def _unlink(self, couple_id: CoupleId, target: PlaceId | SongId) -> list[UnlinkedMemory]:
+        found = sorted(self.live(couple_id, target), key=lambda memory: memory.id)
         for memory in found:
-            self.rows[memory.id] = replace(memory, place_id=None, version=memory.version + 1)
+            cleared = replace(memory, song_id=None) if isinstance(target, SongId) else replace(memory, place_id=None)
+            self.rows[memory.id] = replace(cleared, version=memory.version + 1)
         return [UnlinkedMemory(memory.id, memory.author_id, memory.version) for memory in found]
 
 
@@ -97,5 +113,70 @@ class InMemoryPlaceReader:
         return {place_id: count for place_id, count in counts.items() if count}
 
     def memory_ids(self, couple_id: CoupleId, place_id: PlaceId) -> list[uuid.UUID]:
-        found = self.memories.live(couple_id, place_id)
-        return [memory.id for memory in sorted(found, key=lambda m: (m.memory_date, m.id), reverse=True)]
+        return _gallery_order(self.memories.live(couple_id, place_id))
+
+
+@dataclass
+class InMemorySongRepository:
+    rows: dict[SongId, Song] = field(default_factory=dict)
+
+    def get_for_update(self, couple_id: CoupleId, user_id: UserId, song_id: SongId) -> Song | None:
+        song = self.rows.get(song_id)
+        if song is None or song.couple_id != couple_id or not song.is_visible_to(user_id):
+            return None
+        return song
+
+    def add(self, song: Song) -> bool:
+        if song.id in self.rows:
+            return False
+        self.rows[song.id] = song
+        return True
+
+    def save(self, song: Song) -> Song:
+        saved = replace(song, version=song.version + 1)
+        self.rows[song.id] = saved
+        return saved
+
+
+@dataclass
+class InMemorySongReader:
+    songs: InMemorySongRepository
+    memories: InMemoryMemoryLinks
+
+    def get(self, couple_id: CoupleId, song_id: SongId) -> Song | None:
+        song = self.songs.rows.get(song_id)
+        return None if song is None or song.couple_id != couple_id else song
+
+    def list_live(self, couple_id: CoupleId, after: SongId | None, limit: int) -> list[Song]:
+        live = sorted(
+            (
+                song
+                for song in self.songs.rows.values()
+                if song.couple_id == couple_id
+                and song.deleted_at is None
+                and (after is None or song.id.value < after.value)
+            ),
+            key=lambda song: song.id.value,
+            reverse=True,
+        )
+        return live[:limit]
+
+    def memory_ids(self, couple_id: CoupleId, song_ids: Sequence[SongId]) -> dict[SongId, list[uuid.UUID]]:
+        found = {song_id: _gallery_order(self.memories.live(couple_id, song_id)) for song_id in song_ids}
+        return {song_id: ids for song_id, ids in found.items() if ids}
+
+
+@dataclass
+class InMemoryMediaFiles:
+    """Records the calls in order; `refusal` is raised by the next attach."""
+
+    calls: list[tuple[str, uuid.UUID]] = field(default_factory=list)
+    refusal: Exception | None = None
+
+    def attach_audio(self, actor: Actor, media_id: uuid.UUID) -> None:
+        if self.refusal is not None:
+            raise self.refusal
+        self.calls.append(("attach", media_id))
+
+    def detach(self, actor: Actor, media_id: uuid.UUID) -> None:
+        self.calls.append(("detach", media_id))

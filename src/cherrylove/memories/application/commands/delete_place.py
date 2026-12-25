@@ -43,7 +43,7 @@ class DeletePlace:
                 return
             saved = self.places.save(deleted)
             unlinked = self.links.unlink_place(actor.couple_id, saved.id, now=now)
-            events = [memory_unlinked(actor, memory, saved.id) for memory in unlinked]
+            events = [memory_unlinked(actor, memory, "place_id", saved.id.value) for memory in unlinked]
             self.audit.record_many([*events, place_change("place.deleted", actor, locked, saved)])
             memories = [ChangedEntity(memory.memory_id, memory.author_id) for memory in unlinked]
             self.changes.record_many(actor.couple_id, "memory", memories)

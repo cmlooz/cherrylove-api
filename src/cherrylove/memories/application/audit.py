@@ -1,16 +1,22 @@
-"""Memories audit events (ADR-008 §2-3): name, coordinates and description are content, so only the fact
-that they changed is kept.
+"""Memories audit events (ADR-008 §2-3): names, titles, coordinates, texts and links are content, so only the
+fact that they changed is kept.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import uuid
+from datetime import datetime
 
+from cherrylove.media.application.public import MediaRejected
 from cherrylove.memories.application.ports import UnlinkedMemory
-from cherrylove.memories.domain.place import Place, PlaceId
+from cherrylove.memories.domain.place import Place
+from cherrylove.memories.domain.song import Song, SongId
+from cherrylove.memories.domain.song_source import SongSource, SourceType
 from cherrylove.shared.application.audit_log import AuditEvent, classify, diff
 from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.errors import EntityDeleted, NotAuthor, NotFound
+from cherrylove.shared.domain.ids import CoupleId, UserId
 
 PLACE_FIELDS = classify(
     "place",
@@ -19,11 +25,58 @@ PLACE_FIELDS = classify(
     content={"name", "latitude", "longitude", "description"},
 )
 
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class SongSnapshot:
+    """A song as audited: its source flattened, so each part of it is classified on its own."""
+
+    id: SongId
+    couple_id: CoupleId
+    author_id: UserId
+    title: str
+    source_type: SourceType
+    media_id: uuid.UUID | None
+    url: str | None
+    provider_ref: str | None
+    note: str | None
+    deleted_at: datetime | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+SONG_FIELDS = classify(
+    "song",
+    SongSnapshot,
+    loggable={
+        "id",
+        "couple_id",
+        "author_id",
+        "source_type",
+        "media_id",
+        "deleted_at",
+        "version",
+        "created_at",
+        "updated_at",
+    },
+    content={"title", "url", "provider_ref", "note"},
+)
+
 REJECTIONS = (NotAuthor, NotFound, EntityDeleted)
+SONG_REJECTIONS = (*REJECTIONS, MediaRejected)
+SONG_FIELD_CODES = ("invalid_reference", "invalid_media")
 
 
-def _snapshot(place: Place) -> dict[str, object]:
-    return {field.name: getattr(place, field.name) for field in dataclasses.fields(place)}
+def _snapshot(entity: Place | Song | SongSource) -> dict[str, object]:
+    return {field.name: getattr(entity, field.name) for field in dataclasses.fields(entity)}
+
+
+def _song_snapshot(song: Song) -> dict[str, object]:
+    # `diff` refuses a name that `SongSnapshot` lacks, so a new field cannot reach the log unclassified.
+    values, source = _snapshot(song), _snapshot(song.source)
+    del values["source"]
+    values["source_type"] = source.pop("type")
+    return values | source
 
 
 def place_change(action: str, actor: Actor, before: Place | None, after: Place) -> AuditEvent:
@@ -40,15 +93,32 @@ def place_viewed(actor: Actor, place: Place) -> AuditEvent:
     return AuditEvent(action="place.viewed", actor=actor, entity_type="place", entity_id=place.id.value)
 
 
-def memory_unlinked(actor: Actor, memory: UnlinkedMemory, place_id: PlaceId) -> AuditEvent:
-    """`memory.updated` by whoever deletes the place, who may not be the memory's author (REQ-F-PLACE-05)."""
+def song_change(action: str, actor: Actor, before: Song | None, after: Song) -> AuditEvent:
+    previous = None if before is None else _song_snapshot(before)
+    return AuditEvent(
+        action=action,
+        actor=actor,
+        entity_type="song",
+        entity_id=after.id.value,
+        changes=diff(SONG_FIELDS, previous, _song_snapshot(after)),
+    )
+
+
+def song_viewed(actor: Actor, song: Song) -> AuditEvent:
+    return AuditEvent(action="song.viewed", actor=actor, entity_type="song", entity_id=song.id.value)
+
+
+def memory_unlinked(actor: Actor, memory: UnlinkedMemory, link: str, target: uuid.UUID) -> AuditEvent:
+    """`memory.updated` by whoever deletes the place or song, who may not be the memory's author
+    (REQ-F-PLACE-05, REQ-F-SONG-08).
+    """
     return AuditEvent(
         action="memory.updated",
         actor=actor,
         entity_type="memory",
         entity_id=memory.memory_id,
         changes={
-            "place_id": {"from": str(place_id), "to": None},
+            link: {"from": str(target), "to": None},
             "version": {"from": memory.version, "to": memory.version + 1},
         },
     )

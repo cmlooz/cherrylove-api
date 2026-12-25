@@ -17,7 +17,7 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository
 from tests.integration.cards.factories import make_card
 from tests.integration.media.media_factories import new_asset
-from tests.integration.memories.memories_factories import make_place_row
+from tests.integration.memories.memories_factories import make_place_row, make_song_row
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +54,10 @@ def _place(couple: Any, author: Any) -> dict[str, str]:
     return {"place_id": str(make_place_row(couple, author).id)}
 
 
+def _song(couple: Any, author: Any) -> dict[str, str]:
+    return {"song_id": str(make_song_row(couple, author).id)}
+
+
 FACTORIES: dict[str, ResourceFactory] = {
     "cards_card": ResourceFactory(
         create=_card,
@@ -66,6 +70,11 @@ FACTORIES: dict[str, ResourceFactory] = {
         create=_place,
         methods=("GET", "PUT", "DELETE"),
         bodies={"PUT": {"name": "not yours", "latitude": 1, "longitude": 1}},
+    ),
+    "memories_song": ResourceFactory(
+        create=_song,
+        methods=("GET", "PUT", "DELETE"),
+        bodies={"PUT": {"title": "not yours", "source": {"type": "youtube", "provider_ref": "dQw4w9WgXcQ"}}},
     ),
 }
 
