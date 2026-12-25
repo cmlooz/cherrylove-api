@@ -10,11 +10,17 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 from django.core import signing
+from drf_spectacular.utils import OpenApiParameter
 
 from cherrylove.shared.application.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page, PageRequest, Position
 from cherrylove.shared.domain.errors import FieldError
 
 SALT = "cherrylove.cursor"
+
+PAGE_PARAMETERS = [
+    OpenApiParameter("cursor", str),
+    OpenApiParameter("limit", {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "default": DEFAULT_LIMIT}),
+]
 
 
 def encode_cursor(position: Position, scope: str) -> str:

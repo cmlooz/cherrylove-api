@@ -10,11 +10,12 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from cherrylove.cards.application.audit import card_change, card_published, recording_rejections
+from cherrylove.cards.application.audit import REJECTIONS, card_change, card_published
 from cherrylove.cards.application.ports import CardRepository
 from cherrylove.cards.domain.card import Card, CardId
 from cherrylove.shared.application.audit_log import AuditLog
 from cherrylove.shared.application.change_recorder import ChangeRecorder
+from cherrylove.shared.application.rejections import recording_rejections
 from cherrylove.shared.application.unit_of_work import UnitOfWork
 from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.clock import Clock
@@ -48,7 +49,15 @@ class UpsertCard:
     def execute(self, command: UpsertCardCommand) -> UpsertedCard:
         actor = command.actor
         card_id = CardId.parse(command.card_id, self.clock, pointer="/card_id")
-        with recording_rejections(self.audit, actor, card_id.value, "card.created") as attempt, self.uow.atomic():
+        rejections = recording_rejections(
+            self.audit,
+            actor,
+            entity_type="card",
+            entity_id=card_id.value,
+            action="card.created",
+            errors=REJECTIONS,
+        )
+        with rejections as attempt, self.uow.atomic():
             locked = self.cards.get_for_update(actor.couple_id, actor.user_id, card_id)
             if locked is None:
                 created = self._create(command, card_id)

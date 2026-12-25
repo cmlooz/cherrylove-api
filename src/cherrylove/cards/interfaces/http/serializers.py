@@ -10,6 +10,8 @@ from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from cherrylove.shared.interfaces.http.serializers import SyncFieldsSerializer, all_of
+
 
 class OffsetDateTimeField(serializers.DateTimeField):
     """RFC 3339 with an offset: a local time without one is ambiguous, so it is `invalid_format`."""
@@ -35,14 +37,6 @@ class CardInputSerializer(serializers.Serializer[Any]):
         if not value.strip():
             raise serializers.ValidationError("Blank.", code="blank")
         return value
-
-
-class SyncFieldsSerializer(serializers.Serializer[Any]):
-    id = serializers.UUIDField(source="id.value")
-    author_id = serializers.UUIDField(source="author_id.value", required=False)
-    version = serializers.IntegerField()
-    created_at = serializers.DateTimeField()
-    updated_at = serializers.DateTimeField()
 
 
 class CardFieldsSerializer(serializers.Serializer[Any]):
@@ -75,5 +69,4 @@ class CardSchema(OpenApiSerializerExtension):  # type: ignore[no-untyped-call]
     target_class = "cherrylove.cards.interfaces.http.serializers.CardSerializer"
 
     def map_serializer(self, auto_schema: Any, direction: Any) -> dict[str, Any]:
-        parts = (SyncFieldsSerializer, CardFieldsSerializer)
-        return {"allOf": [auto_schema._map_serializer(part, direction) for part in parts]}
+        return all_of(auto_schema, direction, SyncFieldsSerializer, CardFieldsSerializer)

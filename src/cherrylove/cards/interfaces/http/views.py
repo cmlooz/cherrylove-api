@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,15 +21,9 @@ from cherrylove.cards.interfaces.http.serializers import (
     PendingCountSerializer,
     TodayCardsSerializer,
 )
-from cherrylove.shared.application.pagination import DEFAULT_LIMIT, MAX_LIMIT
 from cherrylove.shared.interfaces.http.actor import IsCouplePartner, actor_of
 from cherrylove.shared.interfaces.http.contract import error_headers, error_responses
-from cherrylove.shared.interfaces.http.pagination import page_body, parse_page_request
-
-PAGE_PARAMETERS = [
-    OpenApiParameter("cursor", str),
-    OpenApiParameter("limit", {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "default": DEFAULT_LIMIT}),
-]
+from cherrylove.shared.interfaces.http.pagination import PAGE_PARAMETERS, page_body, parse_page_request
 
 
 class TodayCardsView(APIView):

@@ -5,11 +5,12 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from cherrylove.cards.application.audit import card_change, recording_rejections
+from cherrylove.cards.application.audit import REJECTIONS, card_change
 from cherrylove.cards.application.ports import CardRepository
 from cherrylove.cards.domain.card import CardId
 from cherrylove.shared.application.audit_log import AuditLog
 from cherrylove.shared.application.change_recorder import ChangeRecorder
+from cherrylove.shared.application.rejections import recording_rejections
 from cherrylove.shared.application.unit_of_work import UnitOfWork
 from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.clock import Clock
@@ -25,7 +26,10 @@ class DeleteCard:
     audit: AuditLog
 
     def execute(self, actor: Actor, card_id: uuid.UUID) -> None:
-        with recording_rejections(self.audit, actor, card_id, "card.deleted"), self.uow.atomic():
+        rejections = recording_rejections(
+            self.audit, actor, entity_type="card", entity_id=card_id, action="card.deleted", errors=REJECTIONS
+        )
+        with rejections, self.uow.atomic():
             # Not parsed: the contract has no 400 here, and an ID that is not a UUIDv7 finds no card.
             locked = self.cards.get_for_update(actor.couple_id, actor.user_id, CardId(card_id))
             if locked is None:

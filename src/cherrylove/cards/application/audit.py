@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 from cherrylove.cards.domain.card import Card
 from cherrylove.cards.domain.errors import CardAlreadyPublished
-from cherrylove.shared.application.audit_log import AuditEvent, AuditLog, classify, diff
+from cherrylove.shared.application.audit_log import AuditEvent, classify, diff
 from cherrylove.shared.domain.actor import Actor
 from cherrylove.shared.domain.errors import EntityDeleted, NotAuthor, NotFound
 from cherrylove.shared.domain.ids import CoupleId
@@ -78,28 +76,3 @@ def card_publish_failed(couple_id: CoupleId, card_id: uuid.UUID, error_type: str
 def card_viewed(actor: Actor, card: Card) -> AuditEvent:
     """One `card.viewed` per card shown to a partner, without content (DEC-054, ADR-008 §3)."""
     return AuditEvent(action="card.viewed", actor=actor, entity_type="card", entity_id=card.id.value)
-
-
-@dataclasses.dataclass(slots=True)
-class Attempt:
-    action: str
-
-
-@contextmanager
-def recording_rejections(audit: AuditLog, actor: Actor, card_id: uuid.UUID, action: str) -> Iterator[Attempt]:
-    """Audit a rejected attempt. Enter it before `uow.atomic()`, so it writes after the rollback."""
-    attempt = Attempt(action)
-    try:
-        yield attempt
-    except REJECTIONS as error:
-        audit.record_rejected(
-            AuditEvent(
-                action=attempt.action,
-                outcome="rejected",
-                actor=actor,
-                entity_type="card",
-                entity_id=card_id,
-                changes={"reason": {"from": None, "to": error.code}},
-            )
-        )
-        raise
