@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     "cherrylove.sync.apps.SyncConfig",
     "cherrylove.cards.apps.CardsConfig",
     "cherrylove.media.apps.MediaConfig",
+    "cherrylove.memories.apps.MemoriesConfig",
     "cherrylove.backoffice.apps.BackofficeConfig",
 ]
 
@@ -86,6 +87,7 @@ MIGRATION_MODULES = {
     "sync": "cherrylove.sync.infrastructure.migrations",
     "cards": "cherrylove.cards.infrastructure.migrations",
     "media": "cherrylove.media.infrastructure.migrations",
+    "memories": "cherrylove.memories.infrastructure.migrations",
     "backoffice": "cherrylove.backoffice.infrastructure.migrations",
 }
 
