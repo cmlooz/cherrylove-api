@@ -26,6 +26,16 @@ def test_audit_fake_keeps_in_transaction_and_rejected_events_apart() -> None:
     assert [e.outcome for e in fake.rejected] == ["rejected"]
 
 
+@pytest.mark.req("ADR-008")
+def test_audit_fake_records_many_events_in_order() -> None:
+    fake = InMemoryAuditLog()
+    port: AuditLog = fake
+    events = [AuditEvent(action="note.created"), AuditEvent(action="note.deleted")]
+    port.record_many(events)
+    port.record_many([])
+    assert (fake.events, fake.rejected) == (events, [])
+
+
 @pytest.mark.req("REQ-N-SEC-05")
 def test_cipher_fake_round_trips_and_refuses_another_place() -> None:
     cipher: Cipher = FakeCipher()

@@ -11,7 +11,7 @@ import dataclasses
 import hashlib
 import hmac
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Literal, Protocol
@@ -114,6 +114,10 @@ class AuditEvent:
 class AuditLog(Protocol):
     def record(self, event: AuditEvent) -> None:
         """Inside the use-case transaction: the event commits or rolls back with the change (ADR-001 §4)."""
+        ...
+
+    def record_many(self, events: Sequence[AuditEvent]) -> None:
+        """Like `record`, inside the use-case transaction, written in groups."""
         ...
 
     def record_rejected(self, event: AuditEvent) -> None:

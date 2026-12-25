@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from django.db import connections
+from django.test.utils import CaptureQueriesContext
 
 from cherrylove.audit.infrastructure.postgres_audit_log import PostgresAuditLog, RejectedOutsideRollbackError
 from cherrylove.shared.application.audit_log import AuditEvent
@@ -115,3 +116,55 @@ def test_the_actor_couple_wins_and_the_event_couple_serves_events_without_actor(
     sql = "SELECT couple_id FROM audit_event WHERE entity_id = %s"
     assert _rows(sql, [by_actor]) == [(couple.value,)]
     assert _rows(sql, [by_system]) == [(other.value,)]
+
+
+@pytest.mark.req("ADR-008")
+@pytest.mark.django_db(transaction=True)
+def test_record_many_stores_the_same_columns_as_record() -> None:
+    audit, ids = PostgresAuditLog(SystemClock(), Uuid7Generator()), Uuid7Generator()
+    user, couple, entity = UserId(ids.new()), CoupleId(ids.new()), ids.new()
+    event = AuditEvent(
+        action="probe.created",
+        actor=InMemoryActorResolver(Membership(user, couple, "es")).resolve(user),
+        entity_type="probe",
+        entity_id=entity,
+        changes={"body": {"changed": True}},
+        ip="203.0.113.7",
+        device={"platform": "web"},
+    )
+    token = current_request_id.set("trace-many")
+    try:
+        with DjangoUnitOfWork().atomic():
+            audit.record(event)
+            audit.record_many([event])
+    finally:
+        current_request_id.reset(token)
+    columns = (
+        "request_id, actor_type, actor_id, couple_id, action, outcome, entity_type, entity_id, ip, device, changes"
+    )
+    single, many = _rows(f"SELECT {columns} FROM audit_event WHERE entity_id = %s ORDER BY id", [entity])
+    assert single == many
+    assert _rows("SELECT count(DISTINCT id) FROM audit_event WHERE entity_id = %s", [entity]) == [(2,)]
+
+
+@pytest.mark.req("REQ-N-PERF-01")
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("count", "statements"), [(0, 0), (500, 1), (501, 2)])
+def test_record_many_writes_in_groups(count: int, statements: int) -> None:
+    audit, entity = PostgresAuditLog(SystemClock(), Uuid7Generator()), uuid.uuid7()
+    events = [AuditEvent(action="probe.created", actor_type="system", entity_id=entity) for _ in range(count)]
+    with DjangoUnitOfWork().atomic(), CaptureQueriesContext(connections["default"]) as queries:
+        audit.record_many(events)
+    assert len(queries) == statements
+    assert _rows("SELECT count(*) FROM audit_event WHERE entity_id = %s", [entity]) == [(count,)]
+
+
+@pytest.mark.req("ADR-008")
+@pytest.mark.django_db(transaction=True)
+def test_record_many_rolls_back_with_the_transaction() -> None:
+    audit, entity = PostgresAuditLog(SystemClock(), Uuid7Generator()), uuid.uuid7()
+    event = AuditEvent(action="probe.created", actor_type="system", entity_id=entity)
+    with pytest.raises(Rejected), DjangoUnitOfWork().atomic():
+        audit.record_many([event, event])
+        raise Rejected
+    assert _events(entity) == []

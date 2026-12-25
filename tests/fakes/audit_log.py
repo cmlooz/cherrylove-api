@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from cherrylove.shared.application.audit_log import AuditEvent
@@ -14,6 +15,10 @@ class InMemoryAuditLog:
 
     def record(self, event: AuditEvent) -> None:
         self.events.append(event)
+
+    def record_many(self, events: Sequence[AuditEvent]) -> None:
+        for event in events:
+            self.record(event)
 
     def record_rejected(self, event: AuditEvent) -> None:
         self.rejected.append(event)

@@ -7,6 +7,7 @@ persists and the HTTP layer answers with Problem Details.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from django.urls import path
 from rest_framework.request import Request
@@ -15,7 +16,7 @@ from rest_framework.views import APIView
 
 from cherrylove.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from cherrylove.shared.application.audit_log import AuditEvent, AuditLog
-from cherrylove.shared.application.change_recorder import ChangeRecorder, EntityType
+from cherrylove.shared.application.change_recorder import ChangedEntity, ChangeRecorder, EntityType
 from cherrylove.shared.application.job_queue import JobQueue, Payload
 from cherrylove.shared.application.unit_of_work import UnitOfWork
 from cherrylove.shared.domain.errors import NotAuthor
@@ -36,6 +37,10 @@ class ProbeChangeRecorder:
             entity_id=entity_id,
             author_id=author_id.value if author_id else None,
         ).save()
+
+    def record_many(self, couple_id: CoupleId, entity_type: EntityType, entities: Sequence[ChangedEntity]) -> None:
+        for entity in entities:
+            self.record(couple_id, entity_type, entity.entity_id, entity.author_id)
 
 
 @register_job("test.probe.kernel")
