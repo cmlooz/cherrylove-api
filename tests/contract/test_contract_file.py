@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import tomllib
 from pathlib import Path
 
 import pytest
+from django.conf import settings
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = ROOT / "contract" / "openapi.v1.yaml"
@@ -17,6 +19,11 @@ HTTP_METHOD = re.compile(r"^    (get|put|post|patch|delete|head|options):\s*$")
 TAGS = re.compile(r"^      tags: \[(?P<tags>[^\]]*)\]\s*$")
 OPERATION_ID = re.compile(r"^      operationId: (?P<id>\S+)\s*$")
 SNAKE_PARTS = re.compile(r"^[a-z]+(_[a-z]+){2,}$")
+SCHEMA_NAME = re.compile(r"^    (?P<name>\w+):\s*$")
+# Examples are JSON, so their first key is quoted; the `{ $ref: ... }` items of an `allOf` are not.
+EXAMPLE = re.compile(r"^        - (?P<json>\{\".*\})\s*$")
+SPOTIFY_REF = re.compile(r"(track|playlist):[A-Za-z0-9]{22}")
+VERSION = re.compile(r"^  version: (?P<version>\S+)\s*$", re.MULTILINE)
 
 
 def _operations() -> list[tuple[int, list[str], str | None]]:
@@ -36,6 +43,19 @@ def _operations() -> list[tuple[int, list[str], str | None]]:
         elif operations and (operation := OPERATION_ID.match(line)):
             operations[-1] = (operations[-1][0], operations[-1][1], operation["id"])
     return operations
+
+
+def _song_sources() -> list[dict[str, str]]:
+    """Every `source` in the one-line JSON examples of the song schemas."""
+    sources: list[dict[str, str]] = []
+    schema = ""
+    for line in CONTRACT.read_text(encoding="utf-8").splitlines():
+        if name := SCHEMA_NAME.match(line):
+            schema = name["name"]
+        elif schema in {"SongInput", "Song", "SongPage"} and (example := EXAMPLE.match(line)):
+            body = json.loads(example["json"])
+            sources.extend(song["source"] for song in body.get("results", [body]))
+    return sources
 
 
 @pytest.mark.req("REQ-N-ARC-03")
@@ -63,3 +83,18 @@ def test_operation_ids_follow_tag_verb_noun() -> None:
         assert operation_id.startswith(f"{tags[0]}_"), f"{operation_id}: prefix is not its tag {tags[0]}"
         assert operation_id not in seen, f"{operation_id}: duplicated"
         seen.add(operation_id)
+
+
+@pytest.mark.req("REQ-N-ARC-03")
+def test_spotify_examples_use_the_stored_provider_ref() -> None:
+    refs = [source["provider_ref"] for source in _song_sources() if source["type"] == "spotify"]
+    assert len(refs) >= 3, "example parser found too few Spotify sources"
+    for ref in refs:
+        assert SPOTIFY_REF.fullmatch(ref), ref
+
+
+@pytest.mark.req("REQ-N-ARC-03")
+def test_schema_settings_carry_the_contract_version() -> None:
+    found = VERSION.search(CONTRACT.read_text(encoding="utf-8"))
+    assert found, "info.version not found"
+    assert found["version"] == settings.SPECTACULAR_SETTINGS["VERSION"]

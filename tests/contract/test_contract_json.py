@@ -43,9 +43,9 @@ def test_a_different_json_asset_is_detected(tmp_path: Path, capsys: pytest.Captu
 
 @pytest.mark.req("REQ-N-ARC-03")
 def test_release_version_comes_from_info_version(capsys: pytest.CaptureFixture[str]) -> None:
-    assert version(CONTRACT) == "1.0.0"
+    assert version(CONTRACT) == "1.0.1"
     assert main(["version", str(CONTRACT)]) == 0
-    assert capsys.readouterr().out.strip() == "1.0.0"
+    assert capsys.readouterr().out.strip() == "1.0.1"
 
 
 @pytest.mark.req("REQ-N-ARC-03")

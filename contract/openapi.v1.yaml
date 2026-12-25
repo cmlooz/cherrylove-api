@@ -9,7 +9,7 @@ x-doc:
   implements: [ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-010, DATA-001]
 info:
   title: CherryLove API
-  version: 1.0.0
+  version: 1.0.1
   license:
     name: Proprietary (private project)
     identifier: LicenseRef-Proprietary
@@ -1168,14 +1168,14 @@ components:
     SongSourceSpotify:
       type: object
       required: [type, provider_ref]
-      properties: { type: { const: spotify }, provider_ref: { type: string, description: "Track or playlist ID" } }
+      properties: { type: { const: spotify }, provider_ref: { type: string, description: "Accepts an https://open.spotify.com track or playlist link, a spotify: URI, track:<id> or playlist:<id>. Always returned as track:<id> or playlist:<id>. A bare ID is refused because it does not say its type (DEC-075)." } }
     SongSourceYoutube:
       type: object
       required: [type, provider_ref]
-      properties: { type: { const: youtube }, provider_ref: { type: string, description: "Video ID" } }
+      properties: { type: { const: youtube }, provider_ref: { type: string, description: "Accepts an https link of youtube.com, music.youtube.com or youtu.be (watch, shorts, embed, live) or the bare video ID. Always returned as the video ID (DEC-075)." } }
     SongInput:
       examples:
-        - {"title": "Nuestra canción", "source": {"type": "spotify", "provider_ref": "4uLU6hMCjMI75M1A2tKUQC"}, "memory_ids": ["0193a5b2-9e50-7f6c-b122-3d4e5f607182"]}
+        - {"title": "Nuestra canción", "source": {"type": "spotify", "provider_ref": "track:4uLU6hMCjMI75M1A2tKUQC"}, "memory_ids": ["0193a5b2-9e50-7f6c-b122-3d4e5f607182"]}
       type: object
       required: [title, source]
       properties:
@@ -1186,7 +1186,7 @@ components:
         base_version: { type: integer }
     Song:
       examples:
-        - {"id": "0193a5b2-8d4f-7e5b-a011-2c3d4e5f6071", "author_id": "0193a5b2-7c3e-7d4a-9f00-1b2c3d4e5f60", "version": 1, "created_at": "2026-11-18T14:00:00Z", "updated_at": "2026-11-18T14:00:00Z", "title": "Nuestra canción", "source": {"type": "spotify", "provider_ref": "4uLU6hMCjMI75M1A2tKUQC"}, "note": null, "memory_ids": ["0193a5b2-9e50-7f6c-b122-3d4e5f607182"]}
+        - {"id": "0193a5b2-8d4f-7e5b-a011-2c3d4e5f6071", "author_id": "0193a5b2-7c3e-7d4a-9f00-1b2c3d4e5f60", "version": 1, "created_at": "2026-11-18T14:00:00Z", "updated_at": "2026-11-18T14:00:00Z", "title": "Nuestra canción", "source": {"type": "spotify", "provider_ref": "track:4uLU6hMCjMI75M1A2tKUQC"}, "note": null, "memory_ids": ["0193a5b2-9e50-7f6c-b122-3d4e5f607182"]}
       allOf:
         - { $ref: "#/components/schemas/SyncFields" }
         - type: object
@@ -1198,7 +1198,7 @@ components:
             memory_ids: { type: array, items: { $ref: "#/components/schemas/Uuid" } }
     SongPage:
       examples:
-        - {"results": [{"id": "0193a5b2-8d4f-7e5b-a011-2c3d4e5f6071", "author_id": "0193a5b2-7c3e-7d4a-9f00-1b2c3d4e5f60", "version": 1, "created_at": "2026-11-18T14:00:00Z", "updated_at": "2026-11-18T14:00:00Z", "title": "Nuestra canción", "source": {"type": "spotify", "provider_ref": "4uLU6hMCjMI75M1A2tKUQC"}, "note": null, "memory_ids": ["0193a5b2-9e50-7f6c-b122-3d4e5f607182"]}], "next_cursor": null}
+        - {"results": [{"id": "0193a5b2-8d4f-7e5b-a011-2c3d4e5f6071", "author_id": "0193a5b2-7c3e-7d4a-9f00-1b2c3d4e5f60", "version": 1, "created_at": "2026-11-18T14:00:00Z", "updated_at": "2026-11-18T14:00:00Z", "title": "Nuestra canción", "source": {"type": "spotify", "provider_ref": "track:4uLU6hMCjMI75M1A2tKUQC"}, "note": null, "memory_ids": ["0193a5b2-9e50-7f6c-b122-3d4e5f607182"]}], "next_cursor": null}
       type: object
       required: [results, next_cursor]
       properties:

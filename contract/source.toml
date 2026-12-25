@@ -10,3 +10,8 @@ origin_sha256 = "ede825e13b9a223d06ac24e66e68f8d034fbae671f7bec0533e429afbf58fb1
 step = "IMPL-API-001 F0.8"
 decisions = ["DEC-046", "DEC-049", "DEC-050"]
 sha256 = "229045cff62ebd11b4336f666a170c341d7068f3dcab847aa2def953fa630486"
+
+[[approved]]
+step = "IMPL-API-001 F4.10"
+decisions = ["DEC-075", "DEC-081"]
+sha256 = "25e570b3edc15d3550718f9eb2058a511241caf39b5019561eaa5881e0689672"
