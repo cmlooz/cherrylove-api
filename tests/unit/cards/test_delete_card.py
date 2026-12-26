@@ -58,6 +58,7 @@ def test_delete_leaves_a_tombstone_recorded_and_audited() -> None:
     assert len(world.changes.changes) == 1
     [event] = world.audit.events
     assert event.action == "card.deleted"
+    assert event.changes["version"] == {"from": 1, "to": 2}
     assert BODY not in repr(event)
 
 

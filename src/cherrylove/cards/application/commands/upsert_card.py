@@ -7,7 +7,7 @@ nothing has no effect, so retries are safe (DEC-059).
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from cherrylove.cards.application.audit import card_change, card_published, recording_rejections
@@ -89,7 +89,9 @@ class UpsertCard:
         saved = self.cards.save(published)
         self.changes.record(saved.couple_id, "card", saved.id.value, saved.author_id)
         if edited is not locked:
-            self.audit.record(card_change("card.updated", actor, locked, edited))
+            # The version that `save` gave, but not `saved` itself: a publication has its own event.
+            after = replace(edited, version=saved.version)
+            self.audit.record(card_change("card.updated", actor, locked, after))
         if published is not edited:
             self.audit.record(card_published(saved, actor))
         return saved
