@@ -10,7 +10,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import pytest
-from django.db import connection
+from django.db import connection, connections
+from pytest_django import DjangoDbBlocker
 
 from cherrylove.cards.domain.card import CardId
 from cherrylove.cards.infrastructure.due_cards import DjangoDueCards
@@ -26,6 +27,21 @@ pytestmark = pytest.mark.integration
 PAST = datetime(2020, 1, 1, 12, tzinfo=UTC)
 FUTURE = datetime(2100, 1, 1, 12, tzinfo=UTC)
 NOW = datetime(2050, 1, 1, 12, tzinfo=UTC)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _app_role_may_analyze(django_db_setup: None, django_db_blocker: DjangoDbBlocker) -> Iterator[None]:
+    """The app role does not own the table, so PostgreSQL skips its ANALYZE with only a warning, and the plans
+    would come from default estimates. The seed is never committed, so no other role can analyze it."""
+    role = connections["default"].settings_dict["USER"]
+
+    def run(statement: str) -> None:
+        with django_db_blocker.unblock(), connections["maintenance"].cursor() as cursor:
+            cursor.execute(statement)
+
+    run(f"GRANT MAINTAIN ON cards_card TO {role}")
+    yield
+    run(f"REVOKE MAINTAIN ON cards_card FROM {role}")
 
 
 class _NoDecryption:
@@ -71,6 +87,11 @@ def _seed() -> _Seed:
     CardRow.unscoped.bulk_create(rows)
     with connection.cursor() as cursor:
         cursor.execute("ANALYZE cards_card")
+        cursor.execute("SELECT reltuples FROM pg_class WHERE oid = 'cards_card'::regclass")
+        analyzed = cursor.fetchone()
+    # A skipped ANALYZE leaves -1 here and only warns: the plans would silently use default estimates.
+    assert analyzed is not None
+    assert analyzed[0] >= len(rows)
     return _Seed(CoupleId(couple.id), UserId(author.id))
 
 

@@ -34,7 +34,8 @@ def decode_cursor(cursor: str, scope: str) -> Position:
 def parse_limit(raw: str | None) -> int:
     if raw is None or raw == "":
         return DEFAULT_LIMIT
-    if not raw.isdigit():
+    # `isdigit` alone also accepts characters such as a superscript two, which `int` refuses.
+    if not (raw.isascii() and raw.isdigit()):
         raise FieldError("/limit", "invalid_type")
     limit = int(raw)
     if limit < 1:
