@@ -112,6 +112,7 @@ def upsert_song() -> UpsertSong:
         SystemClock(),
         DjangoSongRepository(_cipher()),
         DjangoSongReader(_cipher()),
+        DjangoMemoryLinks(),
         MediaFilesViaFacade(),
         change_recorder(),
         audit_log(),

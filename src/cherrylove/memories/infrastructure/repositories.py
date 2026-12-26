@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, cast
 
 from django.db.models import F, Q, QuerySet
 
-from cherrylove.memories.application.ports import UnlinkedMemory
+from cherrylove.memories.application.ports import LockedMemory, UnlinkedMemory
 from cherrylove.memories.domain.memory import Memory, MemoryId
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
@@ -111,7 +112,7 @@ def _lock_live(rows: QuerySet[Any], target: uuid.UUID) -> bool:
 
 
 class DjangoMemoryLinks:
-    """Locks and clears the links of memories without reading any encrypted column."""
+    """Locks, sets and clears the links of memories without reading any encrypted column."""
 
     def lock_live_song(self, couple_id: CoupleId, song_id: SongId) -> bool:
         return _lock_live(SongRow.objects.for_couple(couple_id), song_id.value)
@@ -135,3 +136,19 @@ class DjangoMemoryLinks:
             linked = rows.filter(id__in=[memory_id for memory_id, _, _ in found])
             linked.update(version=F("version") + 1, updated_at=now, **unlink)
         return [UnlinkedMemory(memory_id, UserId(author_id), version) for memory_id, author_id, version in found]
+
+    def lock_memories(self, couple_id: CoupleId, memory_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, LockedMemory]:
+        if not memory_ids:
+            return {}
+        rows = MemoryRow.objects.for_couple(couple_id).select_for_update(no_key=True)
+        locked = rows.filter(deleted_at__isnull=True, id__in=memory_ids).order_by("id")
+        return {
+            memory_id: LockedMemory(memory_id, UserId(author_id), version, song_id)
+            for memory_id, author_id, version, song_id in locked.values_list("id", "author_id", "version", "song_id")
+        }
+
+    def link_song(
+        self, couple_id: CoupleId, song_id: SongId, memory_ids: Sequence[uuid.UUID], *, now: datetime
+    ) -> None:
+        rows = MemoryRow.objects.for_couple(couple_id).filter(id__in=memory_ids)
+        rows.update(song_id=song_id.value, version=F("version") + 1, updated_at=now)

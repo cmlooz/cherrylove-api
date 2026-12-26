@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
-from cherrylove.memories.application.ports import UnlinkedMemory
+from cherrylove.memories.application.ports import LockedMemory, UnlinkedMemory
 from cherrylove.memories.domain.memory import MediaKind, Memory, MemoryId
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
@@ -118,6 +118,24 @@ class InMemoryMemoryLinks:
             cleared = replace(memory, song_id=None) if isinstance(target, SongId) else replace(memory, place_id=None)
             self.rows[memory.id] = replace(cleared, version=memory.version + 1)
         return [UnlinkedMemory(memory.id, memory.author_id, memory.version) for memory in found]
+
+    def lock_memories(self, couple_id: CoupleId, memory_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, LockedMemory]:
+        found: dict[uuid.UUID, LockedMemory] = {}
+        for memory_id in sorted(set(memory_ids)):
+            memory = self.rows.get(memory_id)
+            if memory is None or memory.couple_id != couple_id or memory.deleted_at is not None:
+                continue
+            self.locked.append(("memory", memory_id))
+            song_id = None if memory.song_id is None else memory.song_id.value
+            found[memory_id] = LockedMemory(memory_id, memory.author_id, memory.version, song_id)
+        return found
+
+    def link_song(
+        self, couple_id: CoupleId, song_id: SongId, memory_ids: Sequence[uuid.UUID], *, now: datetime
+    ) -> None:
+        for memory_id in memory_ids:
+            memory = self.rows[memory_id]
+            self.rows[memory_id] = replace(memory, song_id=song_id, version=memory.version + 1)
 
 
 @dataclass

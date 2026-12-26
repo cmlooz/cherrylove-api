@@ -74,11 +74,16 @@ def _contract_sources_and_titles() -> list[dict[str, Any]]:
 @pytest.mark.req("REQ-F-SONG-05")
 @pytest.mark.django_db(transaction=True)
 def test_every_song_example_of_the_contract_is_accepted(client: Client) -> None:
-    _, author, _ = _couple()
-    for body in _contract_sources_and_titles():
+    couple, author, _ = _couple()
+    bodies = _contract_sources_and_titles()
+    # The memories the examples name must exist, and be the author's.
+    for memory_id in {memory_id for body in bodies for memory_id in body.get("memory_ids", [])}:
+        make_memory_row(couple, author, memory_id=uuid.UUID(memory_id))
+    for body in bodies:
         response = client.put(_url(uuid.uuid7()), body, content_type="application/json", headers=_bearer(author))
         assert response.status_code == 201, response.json()
         assert response.json()["source"] == body["source"]
+        assert response.json()["memory_ids"] == body.get("memory_ids", [])
 
 
 @pytest.mark.req("REQ-F-SONG-05", "REQ-F-SONG-06")
@@ -119,7 +124,7 @@ def test_create_edit_view_and_delete(client: Client) -> None:
     assert note.strip().encode() not in bytes(stored.note_enc)
     assert SyncEntityIndex.objects.get(couple_id=couple.id, entity_id=song_id).entity_type == "song"
 
-    same = _put(client, author, song_id, note=note, base_version=9, memory_ids=[str(uuid.uuid7())])
+    same = _put(client, author, song_id, note=note, base_version=9)
     assert (same.status_code, same.json()["version"]) == (200, 1)
     assert _get(client, partner, song_id).json() == body
 

@@ -81,6 +81,14 @@ class UnlinkedMemory:
     version: int
 
 
+@dataclass(frozen=True, slots=True)
+class LockedMemory:
+    memory_id: uuid.UUID
+    author_id: UserId
+    version: int
+    song_id: uuid.UUID | None
+
+
 class MemoryLinks(Protocol):
     def lock_live_song(self, couple_id: CoupleId, song_id: SongId) -> bool:
         """Lock the song if it is live, so it stays so until the transaction ends."""
@@ -96,6 +104,16 @@ class MemoryLinks(Protocol):
 
     def unlink_song(self, couple_id: CoupleId, song_id: SongId, *, now: datetime) -> list[UnlinkedMemory]:
         """Like `unlink_place`, for the memories of a song."""
+        ...
+
+    def lock_memories(self, couple_id: CoupleId, memory_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, LockedMemory]:
+        """Lock, by ID, the live memories of the couple among `memory_ids`; the others are absent."""
+        ...
+
+    def link_song(
+        self, couple_id: CoupleId, song_id: SongId, memory_ids: Sequence[uuid.UUID], *, now: datetime
+    ) -> None:
+        """Link to the song, with version + 1, memories that the caller has locked."""
         ...
 
 

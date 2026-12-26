@@ -18,12 +18,15 @@ from cherrylove.identity.infrastructure.adapters.jwt_tokens import JwtTokenIssue
 from cherrylove.identity.infrastructure.orm import Couple, User
 from cherrylove.memories import wiring
 from cherrylove.memories.application.commands.upsert_memory import UpsertMemoryCommand
+from cherrylove.memories.application.commands.upsert_song import UpsertSongCommand
 from cherrylove.memories.domain.memory import MediaKind, MemoryMedia
+from cherrylove.memories.domain.song_source import SongSource
 from cherrylove.memories.infrastructure.orm import Memory as MemoryRow
 from cherrylove.shared.domain.actor import Actor, Membership
 from cherrylove.shared.domain.ids import CoupleId, UserId
 from cherrylove.shared.infrastructure.django_unit_of_work import DjangoUnitOfWork
 from cherrylove.sync.application.public import provision_sync_state
+from cherrylove.sync.infrastructure.orm import SyncState
 from tests.fakes.actor import InMemoryActorResolver
 from tests.integration.cards.factories import make_couple, make_user
 from tests.integration.memories.memories_factories import make_memory_row, make_place_row, make_song_row
@@ -32,6 +35,7 @@ pytestmark = pytest.mark.integration
 
 TIMEOUT = 20
 LINK = "https://example.com/photo.jpg"
+TRACK = "track:4uLU6hMCjMI75M1A2tKUQC"
 
 
 class Worker:
@@ -128,6 +132,17 @@ def _put(headers: dict[str, str], memory_id: uuid.UUID, **links: str) -> Any:
     return Client().put(f"/api/v1/memories/{memory_id}", body, content_type="application/json", headers=headers)
 
 
+def _put_song_links(headers: dict[str, str], song_id: uuid.UUID, memory_id: uuid.UUID) -> Any:
+    # The same content as `make_song_row`, so only the links can change.
+    source = {"type": "spotify", "provider_ref": TRACK}
+    body = {"title": "Our song", "source": source, "memory_ids": [str(memory_id)]}
+    return Client().put(f"/api/v1/songs/{song_id}", body, content_type="application/json", headers=headers)
+
+
+def _last_seq(couple: Couple) -> int:
+    return SyncState.objects.get(couple_id=couple.id).last_seq
+
+
 def _together(barrier: threading.Barrier, work: Callable[[], Any]) -> Callable[[], Any]:
     def run() -> Any:
         barrier.wait()
@@ -202,3 +217,75 @@ def test_crossed_links_and_deletes_never_deadlock_nor_leave_a_dead_link() -> Non
 
     live = MemoryRow.objects.for_couple(CoupleId(couple.id)).filter(deleted_at__isnull=True)
     assert not live.exclude(song_id=None, place_id=None).exists()
+
+
+@pytest.mark.req("REQ-F-SONG-07", "REQ-F-SYNC-10")
+@pytest.mark.django_db(transaction=True)
+def test_a_move_waits_for_the_open_delete_of_the_old_song() -> None:
+    couple, author = _couple()
+    old, new = make_song_row(couple, author), make_song_row(couple, author)
+    memory = make_memory_row(couple, author, song_id=old.id)
+    actor, headers = _actor(couple, author), _bearer(author)
+    before = _last_seq(couple)
+
+    response = blocked_behind(
+        lambda: wiring.delete_song().execute(actor, old.id),
+        lambda: _put_song_links(headers, new.id, memory.id),
+    )
+
+    assert response.status_code == 200
+    row = MemoryRow.objects.for_couple(CoupleId(couple.id)).get(id=memory.id)
+    assert (row.song_id, row.version) == (new.id, 3)
+    # Memory unlinked, old song, memory linked.
+    assert _last_seq(couple) - before == 3
+
+
+@pytest.mark.req("REQ-F-SONG-07", "REQ-F-SYNC-10")
+@pytest.mark.django_db(transaction=True)
+def test_a_delete_of_the_old_song_waits_for_the_open_move_and_skips_the_memory() -> None:
+    couple, author = _couple()
+    old, new = make_song_row(couple, author), make_song_row(couple, author)
+    memory = make_memory_row(couple, author, song_id=old.id)
+    actor, headers = _actor(couple, author), _bearer(author)
+    command = UpsertSongCommand(
+        actor=actor, song_id=new.id, title="Our song", source=SongSource.spotify(TRACK), memory_ids=[memory.id]
+    )
+    before = _last_seq(couple)
+
+    response = blocked_behind(
+        lambda: wiring.upsert_song().execute(command),
+        lambda: Client().delete(f"/api/v1/songs/{old.id}", headers=headers),
+    )
+
+    assert response.status_code == 204
+    row = MemoryRow.objects.for_couple(CoupleId(couple.id)).get(id=memory.id)
+    assert (row.song_id, row.version) == (new.id, 2)
+    # Memory linked, old song.
+    assert _last_seq(couple) - before == 2
+
+
+@pytest.mark.req("REQ-F-SYNC-03", "REQ-F-SYNC-05")
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("collection", "body"),
+    [
+        ("memories", {"memory_date": "2026-10-31", "media_kind": "photo", "external_url": LINK}),
+        ("songs", {"title": "Our song", "source": {"type": "spotify", "provider_ref": TRACK}}),
+        ("places", {"name": "Our bench", "latitude": 3.4372, "longitude": -76.5413}),
+    ],
+    ids=["memory", "song", "place"],
+)
+def test_two_creates_of_the_same_new_id_end_in_one_row(collection: str, body: dict[str, object]) -> None:
+    couple, author = _couple()
+    url, headers = f"/api/v1/{collection}/{uuid.uuid7()}", _bearer(author)
+    before = _last_seq(couple)
+    first: list[Any] = []
+
+    def put() -> Any:
+        return Client().put(url, body, content_type="application/json", headers=headers)
+
+    second = blocked_behind(lambda: first.append(put()), put)
+
+    assert (first[0].status_code, second.status_code) == (201, 200)
+    assert second.json() == first[0].json()
+    assert _last_seq(couple) - before == 1

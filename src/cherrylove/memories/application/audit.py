@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime
 
 from cherrylove.media.application.public import MediaRejected
-from cherrylove.memories.application.ports import UnlinkedMemory
+from cherrylove.memories.application.ports import LockedMemory, UnlinkedMemory
 from cherrylove.memories.domain.memory import MediaKind, Memory, MemoryId
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
@@ -185,6 +185,21 @@ def memory_unlinked(actor: Actor, memory: UnlinkedMemory, link: str, target: uui
         entity_id=memory.memory_id,
         changes={
             link: {"from": str(target), "to": None},
+            "version": {"from": memory.version, "to": memory.version + 1},
+        },
+    )
+
+
+def memory_linked(actor: Actor, memory: LockedMemory, song_id: uuid.UUID) -> AuditEvent:
+    """`memory.updated` by a link made from the song side (REQ-F-SONG-07)."""
+    previous = None if memory.song_id is None else str(memory.song_id)
+    return AuditEvent(
+        action="memory.updated",
+        actor=actor,
+        entity_type="memory",
+        entity_id=memory.memory_id,
+        changes={
+            "song_id": {"from": previous, "to": str(song_id)},
             "version": {"from": memory.version, "to": memory.version + 1},
         },
     )

@@ -69,6 +69,7 @@ def make_memory_row(
     couple: Couple,
     author: User,
     *,
+    memory_id: uuid.UUID | None = None,
     memory_date: date = date(2026, 10, 31),
     media_kind: str = "photo",
     media_id: uuid.UUID | None = None,
@@ -80,6 +81,7 @@ def make_memory_row(
     deleted_at: datetime | None = None,
 ) -> Memory:
     row = Memory(
+        id=memory_id or uuid.uuid7(),
         couple_id=couple.id,
         author_id=author.id,
         memory_date=memory_date,

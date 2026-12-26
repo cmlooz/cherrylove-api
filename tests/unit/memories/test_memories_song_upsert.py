@@ -54,6 +54,7 @@ class World:
             FixedClock(),
             self.songs,
             InMemorySongReader(self.songs, self.memories),
+            self.memories,
             self.media,
             self.changes,
             self.audit,
@@ -107,6 +108,7 @@ def test_an_edit_attaches_the_new_file_before_it_detaches_the_old(
     assert (result.created, result.detail.song.version, result.detail.memory_ids) == (False, 2, [memory.id])
     assert world.media.calls == calls
     assert [event.action for event in world.audit.events] == ["song.created", "song.updated"]
+    assert world.audit.events[1].changes["version"] == {"from": 1, "to": 2}
 
 
 @pytest.mark.req("REQ-N-SEC-01")
