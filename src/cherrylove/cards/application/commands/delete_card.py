@@ -35,4 +35,4 @@ class DeleteCard:
                 return
             saved = self.cards.save(deleted)
             self.changes.record(saved.couple_id, "card", saved.id.value, saved.author_id)
-            self.audit.record(card_change("card.deleted", actor, locked, deleted))
+            self.audit.record(card_change("card.deleted", actor, locked, saved))

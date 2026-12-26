@@ -85,6 +85,7 @@ def test_edit_adds_one_to_the_version() -> None:
     result = world.put(body="changed")
     assert (result.created, result.card.body, result.card.version) == (False, "changed", 2)
     assert world.actions() == ["card.created", "card.updated"]
+    assert world.audit.events[-1].changes["version"] == {"from": 1, "to": 2}
     assert len(world.changes.changes) == 2
 
 
@@ -95,6 +96,11 @@ def test_edit_with_a_past_date_publishes_and_adds_one_only_once() -> None:
     card = world.put(publish_at=PAST).card
     assert (card.version, card.published_at) == (2, DEFAULT_NOW)
     assert world.actions() == ["card.created", "card.updated", "card.published"]
+    updated, published = world.audit.events[1:]
+    assert updated.changes["version"] == {"from": 1, "to": 2}
+    # The publication belongs to its own event only.
+    assert "published_at" not in updated.changes
+    assert list(published.changes) == ["published_at"]
     assert len(world.changes.changes) == 2
 
 
