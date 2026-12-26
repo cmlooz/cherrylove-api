@@ -55,9 +55,24 @@ class FakeForget:
         self.forgotten.append(user_id)
 
 
-def _update() -> tuple[UpdateMe, FakeProfiles, FakeForget, InMemoryAuditLog]:
+@dataclass
+class FakeAvatars:
+    refuses: bool = False
+    calls: list[tuple[str, uuid.UUID]] = field(default_factory=list)
+
+    def attach(self, actor: Actor, media_id: uuid.UUID) -> None:
+        self.calls.append(("attach", media_id))
+        if self.refuses:
+            raise FieldError("/avatar_media_id", "invalid_media")
+
+    def detach(self, actor: Actor, media_id: uuid.UUID) -> None:
+        self.calls.append(("detach", media_id))
+
+
+def _update(avatars: FakeAvatars | None = None) -> tuple[UpdateMe, FakeProfiles, FakeForget, InMemoryAuditLog]:
     profiles, actors, audit = FakeProfiles(), FakeForget(), InMemoryAuditLog()
-    return UpdateMe(InMemoryUnitOfWork(), profiles, actors, audit), profiles, actors, audit
+    use_case = UpdateMe(InMemoryUnitOfWork(), profiles, avatars or FakeAvatars(), actors, audit)
+    return use_case, profiles, actors, audit
 
 
 @pytest.mark.req("REQ-F-ACC-04")
@@ -78,15 +93,70 @@ def test_nothing_changed_writes_nothing() -> None:
     assert (profiles.saved, actors.forgotten, audit.events) == ([], [], [])
 
 
+OLD_AVATAR, NEW_AVATAR = uuid.uuid7(), uuid.uuid7()
+
+
 @pytest.mark.req("REQ-F-ACC-01")
-def test_no_avatar_id_is_valid_before_media_exist_but_null_clears_it() -> None:
-    use_case, profiles, _, _ = _update()
-    with pytest.raises(FieldError) as error:
-        use_case.execute(ACTOR, ProfileChanges(avatar_media_id=uuid.uuid7()))
-    assert (error.value.pointer, error.value.field_code) == ("/avatar_media_id", "invalid_media")
-    profiles.before = ProfileBefore("Camila", "es", uuid.uuid7())
-    use_case.execute(ACTOR, ProfileChanges(avatar_media_id=None))
-    assert profiles.saved == [("Camila", "es", None)]
+@pytest.mark.parametrize(
+    ("current", "requested", "calls"),
+    [
+        (None, NEW_AVATAR, [("attach", NEW_AVATAR)]),
+        (OLD_AVATAR, NEW_AVATAR, [("attach", NEW_AVATAR), ("detach", OLD_AVATAR)]),
+        (OLD_AVATAR, None, [("detach", OLD_AVATAR)]),
+    ],
+    ids=["first", "replacement", "removal"],
+)
+def test_an_avatar_change_attaches_before_detaching(
+    current: uuid.UUID | None, requested: uuid.UUID | None, calls: list[tuple[str, uuid.UUID]]
+) -> None:
+    avatars = FakeAvatars()
+    use_case, profiles, _, audit = _update(avatars)
+    profiles.before = ProfileBefore("Camila", "es", current)
+    use_case.execute(ACTOR, ProfileChanges(avatar_media_id=requested))
+    assert avatars.calls == calls
+    assert profiles.saved == [("Camila", "es", requested)]
+    [event] = audit.events
+    assert (event.action, event.changes) == ("account.updated", {"avatar_media_id": {"changed": True}})
+
+
+@pytest.mark.req("REQ-F-ACC-01")
+@pytest.mark.parametrize(
+    ("current", "changes"),
+    [
+        (OLD_AVATAR, ProfileChanges(avatar_media_id=OLD_AVATAR)),
+        (None, ProfileChanges(avatar_media_id=None)),
+        (OLD_AVATAR, ProfileChanges()),
+    ],
+    ids=["same id", "null with none", "absent"],
+)
+def test_an_untouched_avatar_calls_no_media_and_writes_nothing(
+    current: uuid.UUID | None, changes: ProfileChanges
+) -> None:
+    avatars = FakeAvatars()
+    use_case, profiles, _, audit = _update(avatars)
+    profiles.before = ProfileBefore("Camila", "es", current)
+    use_case.execute(ACTOR, changes)
+    assert (avatars.calls, profiles.saved, audit.events) == ([], [], [])
+
+
+@pytest.mark.req("REQ-F-ACC-01")
+def test_an_absent_avatar_is_kept_when_the_name_changes() -> None:
+    avatars = FakeAvatars()
+    use_case, profiles, _, _ = _update(avatars)
+    profiles.before = ProfileBefore("Camila", "es", OLD_AVATAR)
+    use_case.execute(ACTOR, ProfileChanges(name="Cami"))
+    assert (avatars.calls, profiles.saved) == ([], [("Cami", "es", OLD_AVATAR)])
+
+
+@pytest.mark.req("REQ-F-ACC-01")
+def test_a_refused_avatar_saves_nothing_and_keeps_the_old_one() -> None:
+    avatars = FakeAvatars(refuses=True)
+    use_case, profiles, _, audit = _update(avatars)
+    profiles.before = ProfileBefore("Camila", "es", OLD_AVATAR)
+    with pytest.raises(FieldError):
+        use_case.execute(ACTOR, ProfileChanges(name="Cami", avatar_media_id=NEW_AVATAR))
+    assert avatars.calls == [("attach", NEW_AVATAR)]
+    assert (profiles.saved, audit.events) == ([], [])
 
 
 @dataclass

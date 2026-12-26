@@ -37,6 +37,12 @@ DUMMY_PRODUCTION_ENV = {
     "DB_MAINTENANCE_PASSWORD": "dummy",
     "DB_HOST": "db.invalid",
     "DB_PORT": "5432",
+    "S3_ENDPOINT": "http://s3.invalid:9000",
+    "S3_PUBLIC_ENDPOINT": "https://files.invalid",
+    "S3_REGION": "us-east-1",
+    "S3_BUCKET": "cherrylove-media",
+    "S3_ACCESS_KEY": "dummy-access-key",
+    "S3_SECRET_KEY": "dummy-secret-key",
 }
 
 
@@ -69,6 +75,9 @@ def test_production_settings_pass_check_deploy() -> None:
         "AUDIT_HMAC_KEY",
         "KEK",
         "JWT_SIGNING_KEY",
+        "S3_PUBLIC_ENDPOINT",
+        "S3_ACCESS_KEY",
+        "S3_SECRET_KEY",
     ],
 )
 def test_production_settings_read_only_env_vars(missing: str) -> None:

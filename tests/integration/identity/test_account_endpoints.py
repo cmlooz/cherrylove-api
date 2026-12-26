@@ -1,18 +1,30 @@
-"""Me, couple header and change password over HTTP (IMPL-API-001 F2.16; REQ-F-ACC-02/03/04, REQ-F-HOME-01)."""
+"""Me, couple header and change password over HTTP (IMPL-API-001 F2.16, F4.13; REQ-F-ACC-01…04, REQ-F-HOME-01)."""
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 
 from cherrylove.identity.infrastructure.orm import Couple, CoupleMembership, User
+from cherrylove.media.domain.asset import MediaAsset, MediaKind, MediaStatus
+from cherrylove.media.domain.keys import MediaId
+from cherrylove.media.infrastructure.orm import MediaStorage as MediaStorageRow
+from cherrylove.media.infrastructure.repositories import DjangoMediaAssetRepository
+from cherrylove.shared.domain.ids import CoupleId
+from cherrylove.sync.application.public import provision_sync_state
+from tests.integration.cards.factories import CREATED_AT
+from tests.integration.media.media_factories import new_asset
 
 pytestmark = pytest.mark.integration
 PASSWORD = "correct horse battery"
+SIZE = 100
 
 
 def _user(couple: Couple, slot: int, name: str, **fields: Any) -> User:
@@ -38,6 +50,32 @@ def _bearer(pair: dict[str, str]) -> dict[str, str]:
 def _refresh(client: Client, pair: dict[str, str]) -> int:
     response = client.post("/api/v1/auth/refresh", {"refresh": pair["refresh"]}, content_type="application/json")
     return response.status_code
+
+
+def _patch_me(client: Client, pair: dict[str, str], **body: object) -> Any:
+    return client.patch("/api/v1/me", body, content_type="application/json", headers=_bearer(pair))
+
+
+def _media_couple() -> Couple:
+    """A couple that can hold and delete files."""
+    couple = Couple.objects.create()
+    provision_sync_state(CoupleId(couple.id))
+    MediaStorageRow(couple_id=couple.id, used_bytes=10 * SIZE).save(force_insert=True)
+    return couple
+
+
+def _asset(couple: Couple, owner: User, *, kind: MediaKind = MediaKind.AVATAR, completed: bool = True) -> uuid.UUID:
+    asset = replace(new_asset(couple, owner, size_bytes=SIZE), kind=kind)
+    if completed:
+        asset = replace(asset, status=MediaStatus.READY, stored_bytes=SIZE, ready_at=CREATED_AT)
+    DjangoMediaAssetRepository().add(asset)
+    return asset.id.value
+
+
+def _stored(couple: Couple, media_id: uuid.UUID) -> MediaAsset:
+    found = DjangoMediaAssetRepository().get(CoupleId(couple.id), MediaId(media_id))
+    assert found is not None
+    return found
 
 
 @pytest.mark.req("REQ-F-ACC-02")
@@ -81,6 +119,73 @@ def test_patch_me_edits_name_and_language_but_never_the_birth_date(client: Clien
     )
     assert avatar.status_code == 400
     assert avatar.json()["errors"] == [{"pointer": "/avatar_media_id", "code": "invalid_media"}]
+
+
+@pytest.mark.req("REQ-F-ACC-01")
+@pytest.mark.django_db(transaction=True)
+def test_patch_me_sets_replaces_and_removes_the_avatar(client: Client) -> None:
+    couple = _media_couple()
+    camila = _user(couple, 1, "Camila")
+    pair = _login(client, camila)
+    first, second = _asset(couple, camila), _asset(couple, camila)
+
+    response = _patch_me(client, pair, avatar_media_id=str(first))
+    assert (response.status_code, response.json()["avatar_media_id"]) == (200, str(first))
+    assert _stored(couple, first).attached_at is not None
+
+    response = _patch_me(client, pair, avatar_media_id=str(second))
+    assert (response.status_code, response.json()["avatar_media_id"]) == (200, str(second))
+    assert _stored(couple, first).status is MediaStatus.DELETED
+    assert _stored(couple, second).attached_at is not None
+
+    response = _patch_me(client, pair, avatar_media_id=None)
+    assert (response.status_code, response.json()["avatar_media_id"]) == (200, None)
+    assert _stored(couple, second).status is MediaStatus.DELETED
+
+
+@pytest.mark.req("REQ-F-ACC-01")
+@pytest.mark.django_db(transaction=True)
+def test_replacing_the_avatar_takes_the_locks_in_the_shared_order(client: Client) -> None:
+    couple = _media_couple()
+    camila = _user(couple, 1, "Camila")
+    pair = _login(client, camila)
+    first, second = _asset(couple, camila), _asset(couple, camila)
+    assert _patch_me(client, pair, avatar_media_id=str(first)).status_code == 200
+
+    with CaptureQueriesContext(connection) as queries:
+        assert _patch_me(client, pair, avatar_media_id=str(second)).status_code == 200
+
+    tables = ("identity_user", "media_asset", "media_storage", "sync_state")
+    locks = [query["sql"] for query in queries if "FOR UPDATE" in query["sql"] or "UPDATE sync_state" in query["sql"]]
+    locked = [table for sql in locks for table in tables if table in sql]
+    assert locked == ["identity_user", "media_asset", "media_asset", "media_storage", "sync_state"]
+
+
+@pytest.mark.req("REQ-F-ACC-01")
+@pytest.mark.parametrize(
+    ("of_partner", "kind", "completed"),
+    [(True, MediaKind.AVATAR, True), (False, MediaKind.PHOTO, True), (False, MediaKind.AVATAR, False)],
+    ids=["partner's avatar", "my photo", "not completed"],
+)
+@pytest.mark.django_db(transaction=True)
+def test_an_unusable_avatar_rolls_the_whole_update_back(
+    client: Client, of_partner: bool, kind: MediaKind, completed: bool
+) -> None:
+    couple = _media_couple()
+    camila, andres = _user(couple, 1, "Camila"), _user(couple, 2, "Andrés")
+    pair = _login(client, camila)
+    current = _asset(couple, camila)
+    assert _patch_me(client, pair, avatar_media_id=str(current)).status_code == 200
+    refused = _asset(couple, andres if of_partner else camila, kind=kind, completed=completed)
+
+    response = _patch_me(client, pair, name="Cami", avatar_media_id=str(refused))
+
+    assert response.status_code == 400
+    assert response.json()["errors"] == [{"pointer": "/avatar_media_id", "code": "invalid_media"}]
+    camila.refresh_from_db()
+    assert (camila.name, camila.avatar_media_id) == ("Camila", current)
+    assert _stored(couple, current).status is MediaStatus.READY
+    assert _stored(couple, refused).attached_at is None
 
 
 @pytest.mark.req("REQ-F-ACC-03")

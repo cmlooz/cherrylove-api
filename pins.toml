@@ -11,9 +11,9 @@ djangorestframework = "3.18.3"
 drf-spectacular = "0.30.0"
 djangorestframework-simplejwt = "5.5.1"
 argon2-cffi = "25.1.0"
-psycopg = "3.3.9"
+psycopg = "3.3.10"           # ADR-016 3.3.9, patch bump (F4 re-check)
 cryptography = "50.0.2"
-boto3 = "1.44.11"            # ADR-016 1.44.1, patch bumps (F0 and F1 re-checks)
+boto3 = "1.44.23"            # ADR-016 1.44.1, patch bumps (F0, F1 and F4 re-checks)
 pillow = "13.0.0"
 redis = "8.1.0"
 django-tasks = "0.12.0"
@@ -24,9 +24,9 @@ gunicorn = "27.0.1"          # not in ADR-016: WSGI server for the images (Camil
 
 [dev]
 mypy = "2.4.1"
-django-stubs = "6.1.2"
+django-stubs = "6.1.3"       # ADR-016 6.1.2, patch bump (F4 re-check)
 djangorestframework-stubs = "3.18.2"
-ruff = "0.17.6"             # ADR-016 0.17.4, patch bump (IMPL-API-001 §1)
+ruff = "0.17.7"             # ADR-016 0.17.4, patch bumps (IMPL-API-001 §1, F4 re-check)
 import-linter = "2.17"
 pytest = "9.2.0"
 pytest-django = "4.14.0"

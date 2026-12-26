@@ -24,6 +24,12 @@ for _name, _value in {
     "RECOVERY_LINK_TEMPLATE": "http://localhost:5173/password-recovery/{uid}/{token}",
     "DB_HOST": "127.0.0.1",
     "DB_PORT": "5432",
+    "S3_ENDPOINT": "http://127.0.0.1:7070",
+    "S3_PUBLIC_ENDPOINT": "http://127.0.0.1:7070",
+    "S3_REGION": "us-east-1",
+    "S3_BUCKET": "cherrylove-media",
+    "S3_ACCESS_KEY": "localaccesskey",
+    "S3_SECRET_KEY": "localsecretkey",
 }.items():
     os.environ.setdefault(_name, _value)
 

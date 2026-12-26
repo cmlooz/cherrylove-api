@@ -1,7 +1,7 @@
 """Edit my account and change my password (REQ-F-ACC-01…04; ADR-004 §3, DEC-025, DEC-051).
 
-Name, language and avatar are editable; the birth date is corrected only by an admin (DEC-025). Media arrive
-in F4, so until then no avatar id can be valid: any non-null id is `invalid_media` and `null` clears it.
+Name, language and avatar are editable; the birth date is corrected only by an admin (DEC-025). A new avatar
+is attached before the previous one is detached (deleted); an unusable file is `invalid_media`, `null` clears it.
 A language change drops the cached Actor after commit, since the Actor carries the locale (ADR-005).
 
 Changing the password needs the current one and revokes every session except the current one, named by
@@ -46,6 +46,16 @@ class Profiles(Protocol):
         ...
 
 
+class Avatars(Protocol):
+    """Both join the caller's transaction."""
+
+    def attach(self, actor: Actor, media_id: uuid.UUID) -> None:
+        """FieldError `invalid_media` on `/avatar_media_id` if the file cannot be the actor's avatar."""
+        ...
+
+    def detach(self, actor: Actor, media_id: uuid.UUID) -> None: ...
+
+
 class Passwords(Protocol):
     def matches(self, user_id: UserId, password: str) -> bool: ...
 
@@ -58,18 +68,19 @@ class Passwords(Protocol):
 class UpdateMe:
     uow: UnitOfWork
     profiles: Profiles
+    avatars: Avatars
     actors: ActorCache
     audit: AuditLog
 
     def execute(self, actor: Actor, changes: ProfileChanges) -> None:
         avatar = changes.avatar_media_id
-        if avatar is not UNSET and avatar is not None:
-            raise FieldError("/avatar_media_id", "invalid_media")
         with self.uow.atomic():
             before = self.profiles.lock(actor.user_id)
             name = changes.name if changes.name is not None else before.name
             language = changes.language if changes.language is not None else before.language
-            avatar_id = before.avatar_media_id if avatar is UNSET else None
+            avatar_id = avatar if isinstance(avatar, uuid.UUID) else None
+            if avatar is UNSET:
+                avatar_id = before.avatar_media_id
             diff: dict[str, object] = {}
             if name != before.name:
                 diff["name"] = {"changed": True}  # personal data stays out of the audit (ADR-008 §2)
@@ -79,6 +90,12 @@ class UpdateMe:
                 diff["avatar_media_id"] = {"changed": True}
             if not diff:
                 return
+            if "avatar_media_id" in diff:
+                # Attach first: `detach` locks storage and sync, which come after assets in the lock order.
+                if avatar_id is not None:
+                    self.avatars.attach(actor, avatar_id)
+                if before.avatar_media_id is not None:
+                    self.avatars.detach(actor, before.avatar_media_id)
             self.profiles.save(actor.user_id, name, language, avatar_id)
             self.audit.record(
                 AuditEvent(

@@ -45,6 +45,15 @@ INVITE_LINK_TEMPLATE = env.required("INVITE_LINK_TEMPLATE")
 RECOVERY_LINK_TEMPLATE = env.required("RECOVERY_LINK_TEMPLATE")
 PASSWORD_RESET_TIMEOUT = 30 * 60
 
+# Private S3-compatible object storage (ADR-007 §2/§7). API and worker use S3_ENDPOINT; S3_PUBLIC_ENDPOINT only
+# signs what the client receives.
+S3_ENDPOINT = env.required("S3_ENDPOINT")
+S3_PUBLIC_ENDPOINT = env.required("S3_PUBLIC_ENDPOINT")
+S3_REGION = env.required("S3_REGION")
+S3_BUCKET = env.required("S3_BUCKET")
+S3_ACCESS_KEY = env.required("S3_ACCESS_KEY")
+S3_SECRET_KEY = env.required("S3_SECRET_KEY")
+
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
@@ -58,6 +67,8 @@ INSTALLED_APPS = [
     "cherrylove.identity.apps.IdentityConfig",
     "cherrylove.sync.apps.SyncConfig",
     "cherrylove.cards.apps.CardsConfig",
+    "cherrylove.media.apps.MediaConfig",
+    "cherrylove.backoffice.apps.BackofficeConfig",
 ]
 
 # Custom user from the first identity migration (ADR-004 §4, DATA-001 §3); Argon2 first (argon2-cffi).
@@ -74,6 +85,8 @@ MIGRATION_MODULES = {
     "identity": "cherrylove.identity.infrastructure.migrations",
     "sync": "cherrylove.sync.infrastructure.migrations",
     "cards": "cherrylove.cards.infrastructure.migrations",
+    "media": "cherrylove.media.infrastructure.migrations",
+    "backoffice": "cherrylove.backoffice.infrastructure.migrations",
 }
 
 MIDDLEWARE = [
