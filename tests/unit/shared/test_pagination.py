@@ -79,7 +79,15 @@ def test_limit_defaults_to_50_and_accepts_1_to_500(raw: str | None, limit: int) 
 @pytest.mark.req("REQ-N-PERF-02")
 @pytest.mark.parametrize(
     ("raw", "code"),
-    [("0", "below_minimum"), ("501", "above_maximum"), ("-1", "invalid_type"), ("ten", "invalid_type")],
+    [
+        ("0", "below_minimum"),
+        ("501", "above_maximum"),
+        ("-1", "invalid_type"),
+        ("ten", "invalid_type"),
+        # Digits for `str.isdigit`: `int` refuses the first one and accepts the second.
+        ("\u00b2", "invalid_type"),
+        ("\u0665", "invalid_type"),
+    ],
 )
 def test_limit_out_of_range_is_a_field_error(raw: str, code: str) -> None:
     with pytest.raises(FieldError) as error:
