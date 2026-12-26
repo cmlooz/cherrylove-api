@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from cherrylove.memories.application.audit import SONG_REJECTIONS, memory_unlinked, song_change
+from cherrylove.memories.application.audit import FILE_REJECTIONS, memory_unlinked, song_change
 from cherrylove.memories.application.ports import MediaFiles, MemoryLinks, SongRepository
 from cherrylove.memories.domain.song import SongId
 from cherrylove.shared.application.audit_log import AuditLog
@@ -31,7 +31,7 @@ class DeleteSong:
 
     def execute(self, actor: Actor, song_id: uuid.UUID) -> None:
         rejections = recording_rejections(
-            self.audit, actor, entity_type="song", entity_id=song_id, action="song.deleted", errors=SONG_REJECTIONS
+            self.audit, actor, entity_type="song", entity_id=song_id, action="song.deleted", errors=FILE_REJECTIONS
         )
         with rejections, self.uow.atomic():
             # Not parsed: the contract has no 400 here, and an ID that is not a UUIDv7 finds no song.

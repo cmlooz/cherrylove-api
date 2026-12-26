@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from cherrylove.media.application.public import MediaRejected
 from cherrylove.memories.application.ports import UnlinkedMemory
-from cherrylove.memories.domain.place import Place
+from cherrylove.memories.domain.memory import MediaKind, Memory, MemoryId
+from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
 from cherrylove.memories.domain.song_source import SongSource, SourceType
 from cherrylove.shared.application.audit_log import AuditEvent, classify, diff
@@ -62,12 +63,55 @@ SONG_FIELDS = classify(
     content={"title", "url", "provider_ref", "note"},
 )
 
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class MemorySnapshot:
+    """A memory as audited: its media flattened, so each part of it is classified on its own."""
+
+    id: MemoryId
+    couple_id: CoupleId
+    author_id: UserId
+    memory_date: date
+    media_kind: MediaKind
+    media_id: uuid.UUID | None
+    external_url: str | None
+    description: str | None
+    song_id: SongId | None
+    place_id: PlaceId | None
+    deleted_at: datetime | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+# `memory_date` is logged with its value: a decision of the product owner.
+MEMORY_FIELDS = classify(
+    "memory",
+    MemorySnapshot,
+    loggable={
+        "id",
+        "couple_id",
+        "author_id",
+        "memory_date",
+        "media_kind",
+        "media_id",
+        "song_id",
+        "place_id",
+        "deleted_at",
+        "version",
+        "created_at",
+        "updated_at",
+    },
+    content={"external_url", "description"},
+)
+
 REJECTIONS = (NotAuthor, NotFound, EntityDeleted)
-SONG_REJECTIONS = (*REJECTIONS, MediaRejected)
-SONG_FIELD_CODES = ("invalid_reference", "invalid_media")
+# Of the entities that hold a file and links: songs and memories.
+FILE_REJECTIONS = (*REJECTIONS, MediaRejected)
+LINK_FIELD_CODES = ("invalid_reference", "invalid_media")
 
 
-def _snapshot(entity: Place | Song | SongSource) -> dict[str, object]:
+def _snapshot(entity: Place | Song | SongSource | Memory) -> dict[str, object]:
     return {field.name: getattr(entity, field.name) for field in dataclasses.fields(entity)}
 
 
@@ -77,6 +121,28 @@ def _song_snapshot(song: Song) -> dict[str, object]:
     del values["source"]
     values["source_type"] = source.pop("type")
     return values | source
+
+
+def _memory_snapshot(memory: Memory) -> dict[str, object]:
+    values = _snapshot(memory)
+    del values["media"]
+    media = memory.media
+    return values | {"media_kind": media.kind, "media_id": media.media_id, "external_url": media.external_url}
+
+
+def memory_change(action: str, actor: Actor, before: Memory | None, after: Memory) -> AuditEvent:
+    previous = None if before is None else _memory_snapshot(before)
+    return AuditEvent(
+        action=action,
+        actor=actor,
+        entity_type="memory",
+        entity_id=after.id.value,
+        changes=diff(MEMORY_FIELDS, previous, _memory_snapshot(after)),
+    )
+
+
+def memory_viewed(actor: Actor, memory: Memory) -> AuditEvent:
+    return AuditEvent(action="memory.viewed", actor=actor, entity_type="memory", entity_id=memory.id.value)
 
 
 def place_change(action: str, actor: Actor, before: Place | None, after: Place) -> AuditEvent:

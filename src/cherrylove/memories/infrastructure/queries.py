@@ -1,16 +1,19 @@
-"""Read-side adapters of places and songs (CQRS-lite): every query is scoped by the couple (ADR-005 §3)."""
+"""Read-side adapters of memories, places and songs (CQRS-lite): every query is scoped by the couple (ADR-005 §3)."""
 
 from __future__ import annotations
 
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import date
 
 from django.db.models import Count, QuerySet
+from django.db.models.fields.tuple_lookups import Tuple, TupleLessThan
 
+from cherrylove.memories.domain.memory import Memory, MemoryId
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
-from cherrylove.memories.infrastructure.mappers import place_to_domain, song_to_domain
+from cherrylove.memories.infrastructure.mappers import memory_to_domain, place_to_domain, song_to_domain
 from cherrylove.memories.infrastructure.orm import Memory as MemoryRow
 from cherrylove.memories.infrastructure.orm import Place as PlaceRow
 from cherrylove.memories.infrastructure.orm import Song as SongRow
@@ -20,6 +23,23 @@ from cherrylove.shared.domain.ids import CoupleId
 
 def _live_memories(couple_id: CoupleId) -> QuerySet[MemoryRow]:
     return MemoryRow.objects.for_couple(couple_id).filter(deleted_at__isnull=True)
+
+
+class DjangoMemoryReader:
+    def __init__(self, cipher: Cipher) -> None:
+        self._cipher = cipher
+
+    def get(self, couple_id: CoupleId, memory_id: MemoryId) -> Memory | None:
+        row = MemoryRow.objects.for_couple(couple_id).filter(id=memory_id.value).first()
+        return None if row is None else memory_to_domain(row, self._cipher)
+
+    def list_live(self, couple_id: CoupleId, after: tuple[date, MemoryId] | None, limit: int) -> list[Memory]:
+        rows = _live_memories(couple_id)
+        if after is not None:
+            # One row comparison, `(memory_date, id) < (...)`, so the gallery index bounds the scan.
+            memory_date, memory_id = after
+            rows = rows.filter(TupleLessThan(Tuple("memory_date", "id"), (memory_date, memory_id.value)))
+        return [memory_to_domain(row, self._cipher) for row in rows.order_by("-memory_date", "-id")[:limit]]
 
 
 class DjangoPlaceReader:

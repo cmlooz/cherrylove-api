@@ -8,10 +8,6 @@ favorites_list_mine
 favorites_star_item
 favorites_unstar_item
 home_get_dashboard
-memories_delete_memory
-memories_get_memory
-memories_list_memories
-memories_upsert_memory
 notifications_delete_device
 notifications_get_preferences
 notifications_register_device

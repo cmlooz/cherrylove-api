@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
+from cherrylove.memories.domain.memory import MediaKind, Memory, MemoryId
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
 from cherrylove.shared.domain.actor import Actor
@@ -42,15 +43,33 @@ class SongRepository(Protocol):
         ...
 
 
+class MemoryRepository(Protocol):
+    def get_for_update(self, couple_id: CoupleId, user_id: UserId, memory_id: MemoryId) -> Memory | None:
+        """Lock and return the memory if `user_id` may see it: live, or their own in any state."""
+        ...
+
+    def add(self, memory: Memory) -> bool:
+        """Insert the memory; False, with nothing written, when its ID is already taken."""
+        ...
+
+    def save(self, memory: Memory) -> Memory:
+        """Write the memory with version + 1 and return it so; at most once per transaction."""
+        ...
+
+
 class MediaFiles(Protocol):
-    """The audio files of songs; both calls join the caller's transaction."""
+    """The files of songs and memories; every call joins the caller's transaction."""
 
     def attach_audio(self, actor: Actor, media_id: uuid.UUID) -> None:
         """Raises `MediaRejected` or `FieldError` when the file cannot be the audio of a song."""
         ...
 
+    def attach_memory(self, actor: Actor, media_id: uuid.UUID, kind: MediaKind) -> None:
+        """Raises `MediaRejected` or `FieldError` when the file cannot be the `kind` of a memory."""
+        ...
+
     def detach(self, actor: Actor, media_id: uuid.UUID) -> None:
-        """Delete a file no song uses any more."""
+        """Delete a file no song or memory uses any more."""
         ...
 
 
@@ -63,12 +82,32 @@ class UnlinkedMemory:
 
 
 class MemoryLinks(Protocol):
+    def lock_live_song(self, couple_id: CoupleId, song_id: SongId) -> bool:
+        """Lock the song if it is live, so it stays so until the transaction ends."""
+        ...
+
+    def lock_live_place(self, couple_id: CoupleId, place_id: PlaceId) -> bool:
+        """Like `lock_live_song`, for a place."""
+        ...
+
     def unlink_place(self, couple_id: CoupleId, place_id: PlaceId, *, now: datetime) -> list[UnlinkedMemory]:
         """Lock the live memories of the place, clear their link with version + 1 and return them by ID."""
         ...
 
     def unlink_song(self, couple_id: CoupleId, song_id: SongId, *, now: datetime) -> list[UnlinkedMemory]:
         """Like `unlink_place`, for the memories of a song."""
+        ...
+
+
+class MemoryReader(Protocol):
+    """Read side of memories, of both partners."""
+
+    def get(self, couple_id: CoupleId, memory_id: MemoryId) -> Memory | None:
+        """The memory in any state: the caller applies the visibility rule."""
+        ...
+
+    def list_live(self, couple_id: CoupleId, after: tuple[date, MemoryId] | None, limit: int) -> list[Memory]:
+        """Up to `limit` live memories by `(memory_date, id)` descending, starting after `after`."""
         ...
 
 

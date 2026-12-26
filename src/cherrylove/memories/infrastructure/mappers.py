@@ -1,5 +1,5 @@
-"""Row <-> entity mapping: the only place a place description or a song note is encrypted or decrypted
-(ADR-009 §3, REQ-N-SEC-05).
+"""Row <-> entity mapping: the only place a place or memory description or a song note is encrypted or
+decrypted (ADR-009 §3, REQ-N-SEC-05).
 """
 
 from __future__ import annotations
@@ -7,9 +7,11 @@ from __future__ import annotations
 import uuid
 from collections.abc import Buffer
 
+from cherrylove.memories.domain.memory import MediaKind, Memory, MemoryId, MemoryMedia
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
 from cherrylove.memories.domain.song_source import SongSource, SourceType
+from cherrylove.memories.infrastructure.orm import Memory as MemoryRow
 from cherrylove.memories.infrastructure.orm import Place as PlaceRow
 from cherrylove.memories.infrastructure.orm import Song as SongRow
 from cherrylove.shared.application.cipher import Cipher, FieldLocation
@@ -22,6 +24,10 @@ def _description_location(place_id: uuid.UUID) -> FieldLocation:
 
 def _note_location(song_id: uuid.UUID) -> FieldLocation:
     return FieldLocation("song", song_id, "note")
+
+
+def _memory_location(memory_id: uuid.UUID) -> FieldLocation:
+    return FieldLocation("memory", memory_id, "description")
 
 
 def _decrypted(cipher: Cipher, couple_id: CoupleId, location: FieldLocation, blob: Buffer | None) -> str | None:
@@ -99,4 +105,42 @@ def song_to_columns(song: Song, cipher: Cipher) -> dict[str, object]:
         "version": song.version,
         "created_at": song.created_at,
         "updated_at": song.updated_at,
+    }
+
+
+def memory_to_domain(row: MemoryRow, cipher: Cipher) -> Memory:
+    couple_id = CoupleId(row.couple_id)
+    return Memory(
+        id=MemoryId(row.id),
+        couple_id=couple_id,
+        author_id=UserId(row.author_id),
+        memory_date=row.memory_date,
+        media=MemoryMedia(MediaKind(row.media_kind), row.media_id, row.external_url),
+        description=_decrypted(cipher, couple_id, _memory_location(row.id), row.description_enc),
+        song_id=None if row.song_id is None else SongId(row.song_id),
+        place_id=None if row.place_id is None else PlaceId(row.place_id),
+        deleted_at=row.deleted_at,
+        version=row.version,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def memory_to_columns(memory: Memory, cipher: Cipher) -> dict[str, object]:
+    location = _memory_location(memory.id.value)
+    return {
+        "id": memory.id.value,
+        "couple_id": memory.couple_id.value,
+        "author_id": memory.author_id.value,
+        "memory_date": memory.memory_date,
+        "media_kind": memory.media.kind.value,
+        "media_id": memory.media.media_id,
+        "external_url": memory.media.external_url,
+        "description_enc": _encrypted(cipher, memory.couple_id, location, memory.description),
+        "song_id": None if memory.song_id is None else memory.song_id.value,
+        "place_id": None if memory.place_id is None else memory.place_id.value,
+        "deleted_at": memory.deleted_at,
+        "version": memory.version,
+        "created_at": memory.created_at,
+        "updated_at": memory.updated_at,
     }

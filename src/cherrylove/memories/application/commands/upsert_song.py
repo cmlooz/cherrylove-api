@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from cherrylove.memories.application.audit import SONG_FIELD_CODES, SONG_REJECTIONS, song_change
+from cherrylove.memories.application.audit import FILE_REJECTIONS, LINK_FIELD_CODES, song_change
 from cherrylove.memories.application.ports import MediaFiles, SongReader, SongRepository
 from cherrylove.memories.application.queries.songs import SongDetail
 from cherrylove.memories.domain.song import Song, SongId
@@ -60,8 +60,8 @@ class UpsertSong:
             entity_type="song",
             entity_id=song_id.value,
             action="song.created",
-            errors=SONG_REJECTIONS,
-            field_codes=SONG_FIELD_CODES,
+            errors=FILE_REJECTIONS,
+            field_codes=LINK_FIELD_CODES,
         )
         with rejections as attempt, self.uow.atomic():
             locked = self.songs.get_for_update(actor.couple_id, actor.user_id, song_id)

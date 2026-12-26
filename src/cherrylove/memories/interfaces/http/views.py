@@ -1,5 +1,5 @@
-"""Places and songs endpoints (REQ-F-PLACE-01/02/03/05, REQ-F-SONG-01/03/05/08): one use case per method
-(ADR-010).
+"""Memories, places and songs endpoints (REQ-F-MEM-01/07/08/10, REQ-F-PLACE-01/02/03/05,
+REQ-F-SONG-01/03/05/07/08): one use case per method (ADR-010).
 
 Authentication is the project default, so views never import identity (DEC-061).
 """
@@ -14,16 +14,22 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from cherrylove.memories import wiring
+from cherrylove.memories.application.commands.upsert_memory import UpsertMemoryCommand
 from cherrylove.memories.application.commands.upsert_place import UpsertPlaceCommand
 from cherrylove.memories.application.commands.upsert_song import UpsertSongCommand
 from cherrylove.memories.application.queries.places import PlaceDetail
 from cherrylove.memories.interfaces.http.serializers import (
+    MemoryInputSerializer,
+    MemoryPageSerializer,
+    MemorySerializer,
     PlaceInputSerializer,
     PlacePageSerializer,
     PlaceSerializer,
     SongInputSerializer,
     SongPageSerializer,
     SongSerializer,
+    memory_body,
+    memory_media,
     place_body,
     song_body,
     song_source,
@@ -35,6 +41,70 @@ from cherrylove.shared.interfaces.http.pagination import PAGE_PARAMETERS, page_b
 
 def _detail_body(detail: PlaceDetail) -> object:
     return place_body(detail.place, memory_count=detail.memory_count, memory_ids=detail.memory_ids)
+
+
+class MemoriesView(APIView):
+    permission_classes = (IsCouplePartner,)
+
+    @extend_schema(
+        operation_id="memories_list_memories",
+        tags=["memories"],
+        parameters=[*PAGE_PARAMETERS, *error_headers("memories_list_memories")],
+        responses={200: MemoryPageSerializer, **error_responses("memories_list_memories")},
+    )
+    def get(self, request: Request) -> Response:
+        actor = actor_of(request)
+        scope = f"{actor.couple_id}:memories_list_memories"
+        page = wiring.list_memories().execute(actor, parse_page_request(request.query_params, scope))
+        return Response(page_body(page, scope, memory_body))
+
+
+class MemoryView(APIView):
+    permission_classes = (IsCouplePartner,)
+
+    @extend_schema(
+        operation_id="memories_get_memory",
+        tags=["memories"],
+        parameters=error_headers("memories_get_memory"),
+        responses={200: MemorySerializer, **error_responses("memories_get_memory")},
+    )
+    def get(self, request: Request, memory_id: uuid.UUID) -> Response:
+        return Response(memory_body(wiring.get_memory().execute(actor_of(request), memory_id)))
+
+    @extend_schema(
+        operation_id="memories_upsert_memory",
+        tags=["memories"],
+        request=MemoryInputSerializer,
+        parameters=error_headers("memories_upsert_memory"),
+        responses={200: MemorySerializer, 201: MemorySerializer, **error_responses("memories_upsert_memory")},
+    )
+    def put(self, request: Request, memory_id: uuid.UUID) -> Response:
+        data = MemoryInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        fields = data.validated_data
+        result = wiring.upsert_memory().execute(
+            UpsertMemoryCommand(
+                actor=actor_of(request),
+                memory_id=memory_id,
+                memory_date=fields["memory_date"],
+                media=memory_media(fields),
+                description=fields.get("description"),
+                song_id=fields.get("song_id"),
+                place_id=fields.get("place_id"),
+                base_version=fields.get("base_version"),
+            )
+        )
+        return Response(memory_body(result.memory), status=201 if result.created else 200)
+
+    @extend_schema(
+        operation_id="memories_delete_memory",
+        tags=["memories"],
+        parameters=error_headers("memories_delete_memory"),
+        responses={204: None, **error_responses("memories_delete_memory")},
+    )
+    def delete(self, request: Request, memory_id: uuid.UUID) -> Response:
+        wiring.delete_memory().execute(actor_of(request), memory_id)
+        return Response(status=204)
 
 
 class PlacesView(APIView):

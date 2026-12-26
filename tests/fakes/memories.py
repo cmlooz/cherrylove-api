@@ -1,4 +1,4 @@
-"""In-memory place and song ports, with the visibility rule, versioning and ordering of the real ones."""
+"""In-memory memory, place and song ports, with the visibility rule, versioning and ordering of the real ones."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 from cherrylove.memories.application.ports import UnlinkedMemory
+from cherrylove.memories.domain.memory import MediaKind, Memory, MemoryId
 from cherrylove.memories.domain.place import Place, PlaceId
 from cherrylove.memories.domain.song import Song, SongId
 from cherrylove.shared.domain.actor import Actor
@@ -53,8 +54,44 @@ class InMemoryPlaceRepository:
 
 
 @dataclass
+class InMemorySongRepository:
+    rows: dict[SongId, Song] = field(default_factory=dict)
+
+    def get_for_update(self, couple_id: CoupleId, user_id: UserId, song_id: SongId) -> Song | None:
+        song = self.rows.get(song_id)
+        if song is None or song.couple_id != couple_id or not song.is_visible_to(user_id):
+            return None
+        return song
+
+    def add(self, song: Song) -> bool:
+        if song.id in self.rows:
+            return False
+        self.rows[song.id] = song
+        return True
+
+    def save(self, song: Song) -> Song:
+        saved = replace(song, version=song.version + 1)
+        self.rows[song.id] = saved
+        return saved
+
+
+@dataclass
 class InMemoryMemoryLinks:
     rows: dict[uuid.UUID, LinkedMemory] = field(default_factory=dict)
+    # The places and songs a memory may link to; `locked` keeps the calls in order.
+    places: InMemoryPlaceRepository = field(default_factory=InMemoryPlaceRepository)
+    songs: InMemorySongRepository = field(default_factory=InMemorySongRepository)
+    locked: list[tuple[str, uuid.UUID]] = field(default_factory=list)
+
+    def lock_live_song(self, couple_id: CoupleId, song_id: SongId) -> bool:
+        self.locked.append(("song", song_id.value))
+        song = self.songs.rows.get(song_id)
+        return song is not None and song.couple_id == couple_id and song.deleted_at is None
+
+    def lock_live_place(self, couple_id: CoupleId, place_id: PlaceId) -> bool:
+        self.locked.append(("place", place_id.value))
+        place = self.places.rows.get(place_id)
+        return place is not None and place.couple_id == couple_id and place.deleted_at is None
 
     def add(self, memory: LinkedMemory) -> LinkedMemory:
         self.rows[memory.id] = memory
@@ -117,28 +154,6 @@ class InMemoryPlaceReader:
 
 
 @dataclass
-class InMemorySongRepository:
-    rows: dict[SongId, Song] = field(default_factory=dict)
-
-    def get_for_update(self, couple_id: CoupleId, user_id: UserId, song_id: SongId) -> Song | None:
-        song = self.rows.get(song_id)
-        if song is None or song.couple_id != couple_id or not song.is_visible_to(user_id):
-            return None
-        return song
-
-    def add(self, song: Song) -> bool:
-        if song.id in self.rows:
-            return False
-        self.rows[song.id] = song
-        return True
-
-    def save(self, song: Song) -> Song:
-        saved = replace(song, version=song.version + 1)
-        self.rows[song.id] = saved
-        return saved
-
-
-@dataclass
 class InMemorySongReader:
     songs: InMemorySongRepository
     memories: InMemoryMemoryLinks
@@ -178,5 +193,55 @@ class InMemoryMediaFiles:
             raise self.refusal
         self.calls.append(("attach", media_id))
 
+    def attach_memory(self, actor: Actor, media_id: uuid.UUID, kind: MediaKind) -> None:
+        if self.refusal is not None:
+            raise self.refusal
+        self.calls.append(("attach", media_id))
+
     def detach(self, actor: Actor, media_id: uuid.UUID) -> None:
         self.calls.append(("detach", media_id))
+
+
+@dataclass
+class InMemoryMemoryRepository:
+    rows: dict[MemoryId, Memory] = field(default_factory=dict)
+
+    def get_for_update(self, couple_id: CoupleId, user_id: UserId, memory_id: MemoryId) -> Memory | None:
+        memory = self.rows.get(memory_id)
+        if memory is None or memory.couple_id != couple_id or not memory.is_visible_to(user_id):
+            return None
+        return memory
+
+    def add(self, memory: Memory) -> bool:
+        if memory.id in self.rows:
+            return False
+        self.rows[memory.id] = memory
+        return True
+
+    def save(self, memory: Memory) -> Memory:
+        saved = replace(memory, version=memory.version + 1)
+        self.rows[memory.id] = saved
+        return saved
+
+
+@dataclass
+class InMemoryMemoryReader:
+    memories: InMemoryMemoryRepository
+
+    def get(self, couple_id: CoupleId, memory_id: MemoryId) -> Memory | None:
+        memory = self.memories.rows.get(memory_id)
+        return None if memory is None or memory.couple_id != couple_id else memory
+
+    def list_live(self, couple_id: CoupleId, after: tuple[date, MemoryId] | None, limit: int) -> list[Memory]:
+        live = sorted(
+            (
+                memory
+                for memory in self.memories.rows.values()
+                if memory.couple_id == couple_id
+                and memory.deleted_at is None
+                and (after is None or (memory.memory_date, memory.id.value) < (after[0], after[1].value))
+            ),
+            key=lambda memory: (memory.memory_date, memory.id.value),
+            reverse=True,
+        )
+        return live[:limit]
